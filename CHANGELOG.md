@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.3 — 2026-11-26
+
+An agent can list the workspaces a token can act in.
+
+- **`GET /api/v1/workspaces`** lists them sorted by name, each with `uuid` (the value for `X-Workspace-Id`), `name`, `role` and `default`. Suspended workspaces are listed too, and `X-Workspace-Id` is ignored. A workspace token gets only its own workspace, with `role: null` and `default: false`. `default` is the workspace selected in the dashboard, not the one a request without the header acts on
+
 ## 1.2.2 — 2026-11-25
 
 A user token without `X-Workspace-Id` acts on the workspace it is pinned to, and an app can be looked up by its exact name.
