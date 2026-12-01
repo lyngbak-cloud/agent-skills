@@ -1,12 +1,52 @@
 # Changelog
 
-## 1.3.0 — 2026-11-23
+## 1.3.0 — 2026-12-01
 
-Miget is now Lyngbak. The skill describes the platform under its new name and points at the new addresses; the API itself is unchanged.
+Miget is now Lyngbak. The skill is renamed `lyngbak-api`, describes the platform under its new name and points at the new addresses.
 
-- **The API is at `https://app.lyngbak.com/api/v1`,** tokens are created at `app.lyngbak.com`, and the docs are at `docs.lyngbak.com`. Old `miget.com` addresses redirect
-- **The skill is installed from `lyngbak-cloud/agent-skills`** and checks for updates against that repository's releases. The skill id stays `miget-api`, and it still activates when the user says Miget
+- **The skill is now `lyngbak-api`** (it was `miget-api`). It still activates when the user says Miget, and offers to remove a leftover `miget-api` copy so two versions do not compete. It installs from `lyngbak-cloud/agent-skills` and checks that repository's releases for updates
+- **The API is at `https://app.lyngbak.com/api/v1`,** tokens are created at `app.lyngbak.com`, and the docs are at `docs.lyngbak.com`
+- **New API tokens start with `lyngbak_live_`**; tokens that start with `miget_live_` keep working, on the API and on the metrics endpoints
+- **The token lives in `LYNGBAK_API_TOKEN`.** The skill uses `MIGET_API_TOKEN` when only that one is set, and stores a new token under the new name
+- **Apps, buckets and stacks return `resource`,** the assigned resource or `null`; `miget` carries the same object and is deprecated
+- **Git push instructions use the `lyngbak` remote** and Kamal instructions the `LYNGBAK_REGISTRY_PASSWORD` secret. Both names live only on the user's machine, so an existing `miget` remote or secret keeps working
 - **Lyngbak is described as the agentic infrastructure cloud,** billed the way you run it: a flat resource, Usage Billing by the second, or both
+
+## 1.2.4 — 2026-12-01
+
+A Compose service on Usage Billing that sets no CPU is sized by its RAM alone.
+
+- **A Compose service on Usage Billing that sets no `cpu`**, managed services included, runs and is billed at the smallest size of its tier that holds its RAM, not at half a core: `ram: "256Mi"` becomes `hobby-0.25c-512m`
+
+## 1.2.3 — 2026-11-26
+
+An agent can list the workspaces a token can act in.
+
+- **`GET /api/v1/workspaces`** lists them sorted by name, each with `uuid` (the value for `X-Workspace-Id`), `name`, `role` and `default`. Suspended workspaces are listed too, and `X-Workspace-Id` is ignored. A workspace token gets only its own workspace, with `role: null` and `default: false`. `default` is the workspace selected in the dashboard, not the one a request without the header acts on
+
+## 1.2.2 — 2026-11-25
+
+A user token without `X-Workspace-Id` acts on the workspace it is pinned to, and an app can be looked up by its exact name.
+
+- **A user token is pinned to a workspace**: without `X-Workspace-Id` it acts on the workspace the user was in when the token was created (an older token is pinned on its first request without the header), not on whichever workspace the dashboard has selected. If the user has since lost access to it, every request without the header answers `403` asking for `X-Workspace-Id`. A workspace token always acts on its own workspace
+- **`GET /api/v1/apps?name=`** returns only the app with exactly that `name` (the suffixed one the server assigned, not the `label`), or `[]`, so a name resolves to its `uuid` without listing every app
+
+## 1.2.1 — 2026-11-23
+
+The webhook reference names what `scaling_limit_reached` carries for a worker a deploy could not start in full.
+
+- **`scaling_limit_reached` for a worker** carries `data.process`, `data.requested` and `data.allowed`: a deploy asked app.json for more replicas of that worker than its resource has room for, and started `allowed` of them, none when `0`. The application's web keeps running
+- **A free-plan app or PostgreSQL service sleeps after 15 minutes** without traffic or a connected client, not 30 as the skill said before
+- **`auto_sleep` when creating** with `POST /api/v1/apps`, `POST /api/v1/services` or `POST /api/v1/apps/{uuid}/addons`: an app or a PostgreSQL service on Usage Billing can be created already set to sleep when idle (requires `apps:operate` or `services:operate`), and a PostgreSQL addon created to keep running while its app sleeps (`false`)
+
+## 1.2.0 — 2026-11-20
+
+An app or a PostgreSQL database on Usage Billing can sleep when idle and stop paying for CPU and RAM until the next request or connection wakes it.
+
+- **`auto_sleep` on `PUT /api/v1/apps/{uuid}`** puts an app to sleep after 15 minutes without traffic, its workers included; the next request wakes it and is answered with `503` while it starts. Its volume is still billed. Requires `apps:operate`, and is refused with `422` on a resource, on free compute (which always sleeps) and, for `true`, on a private application
+- **`auto_sleep` on `PUT /api/v1/apps/{uuid}/addons/{id}`** decides what a PostgreSQL database does while its app sleeps: `true` (the default) hibernates it with the app, `false` keeps it running. A database on an app never sleeps on its own. Responses carry `auto_sleep` and `sleeps_when_idle`
+- **`auto_sleep` on `PUT /api/v1/services/{id}`** hibernates a PostgreSQL service after 15 minutes with no client connected; the next connection wakes it. Requires `services:operate`
+- **`GET /api/v1/apps/{uuid}` and `GET /api/v1/services/{id}`** return `auto_sleep`, and an app with it reads `state: "sleeping"` while asleep
 
 ## 1.1.0 — 2026-11-20
 

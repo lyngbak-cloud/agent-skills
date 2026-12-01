@@ -196,8 +196,9 @@ Rules when generating it:
   `x-miget.size` stays the disk size in MB.
 - On Usage Billing, prefer `x-miget.size`. A service that gives `cpu`/`ram` instead, managed
   services included, runs and is billed at the smallest size of its tier that holds that RAM, then
-  that CPU (no `cpu` counts as half a core): `ram: "1500"` becomes `hobby-1c-2g`. When no size holds
-  a service, the stack is refused with a message naming it, followed by the tier's size codes.
+  that CPU (with no `cpu`, the smallest that holds the RAM): `ram: "1500"` becomes `hobby-1c-2g`,
+  `ram: "256Mi"` becomes `hobby-0.25c-512m`. When no size holds a service, the stack is refused with
+  a message naming it, followed by the tier's size codes.
 - Exactly one service is the public HTTP entry and must listen on **port 5000**; mark every other
   service `x-miget: { private: true }`.
 - For databases/caches, use `x-miget.managed: <postgres|valkey>` (with `storage`) so Lyngbak runs them
