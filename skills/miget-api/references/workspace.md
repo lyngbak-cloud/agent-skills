@@ -23,7 +23,7 @@ than forbidden.
 
 Miget uses **workspace-based multi-tenancy**. Each user can belong to multiple workspaces (organizations/teams).
 
-- **Default workspace:** If no `X-Workspace-Id` header is provided, API uses the user's default workspace
+- **Default workspace:** If no `X-Workspace-Id` header is provided, a user token acts on the workspace it is pinned to, which is the workspace the user was in when the token was created (a token older than that is pinned on its first request without the header). Switching workspace in the dashboard does not change it, and there is no endpoint to change it. If the user no longer belongs to that workspace, the request answers `403` with a message asking for `X-Workspace-Id`. A workspace token always acts on its own workspace. A JWT sign-in (no API token) uses the user's current default workspace.
 - **Multi-workspace:** Include `X-Workspace-Id` header to specify which workspace to operate on:
   ```http
   X-Workspace-Id: {workspace-uuid}

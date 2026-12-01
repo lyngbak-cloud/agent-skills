@@ -1,7 +1,7 @@
 ---
 name: miget-api
 description: Deploy and manage apps, databases, buckets, private networks and services on Miget PaaS. Covers authentication, resource provisioning, deployments, add-ons, domains, environment variables, VPCs and VPN, and every API endpoint. Use this skill whenever the user mentions Miget, deploying an app to Miget, a miget/resource, or asks to ship, host, scale or debug an application on the Miget platform — including when they only describe the goal ("get this Rails app online", "give my database a private address") without naming Miget.
-version: 1.2.1
+version: 1.2.2
 ---
 
 # Miget API - Guide for AI Agents
@@ -144,7 +144,7 @@ Do these once, before your first API call.
 
    If the version matches, say nothing. Never let this check block or delay the user's actual request: if it fails for any reason (offline, rate-limited, unexpected response), skip it silently and carry on.
 
-**3. Know which workspace you are in.** Miget uses workspace-based multi-tenancy. Include the `X-Workspace-Id` header when the user works with multiple workspaces. If omitted, the API uses the user's default workspace.
+**3. Know which workspace you are in.** Miget uses workspace-based multi-tenancy. Include the `X-Workspace-Id` header when the user works with multiple workspaces. If omitted, a user token acts on the workspace it is pinned to: the one the user was in when the token was created (a token older than that is pinned on its first request without the header). Switching workspace in the dashboard does not move it. If the user has since lost access to that workspace, every request without the header answers **403** asking for `X-Workspace-Id`; send the header rather than retrying.
 
 ### Reading the Project
 
@@ -378,7 +378,7 @@ Miget API supports two authentication methods. **If you are an agent, use Method
 
    There are **two kinds**, and which one you hold changes what the API answers:
 
-   - A **user token** is created at `https://app.miget.com/my_account#api_tokens` and acts as its owner, carrying their role in whichever workspace the request targets.
+   - A **user token** is created at `https://app.miget.com/my_account#api_tokens` and acts as its owner, carrying their role in whichever workspace the request targets. Without `X-Workspace-Id` it targets the workspace it is pinned to (see "Know which workspace you are in").
    - A **workspace token** is created in workspace settings under Developers, and acts for that one workspace. It carries its own permission list and its own project list — neither the creator's role nor workspace ownership widens it. Three refusals follow from that, and none of them mean the token is broken: an `X-Workspace-Id` naming a different workspace answers **403**, `/api/v1/users/me` and everything under it answers **403**, and any workspace administration endpoint is simply not grantable to it. If you hit these, you are holding a workspace token and the request needs a different credential, not a retry.
 
 ### Method 2: Username/Password (JWT Tokens) — not for agents
@@ -430,7 +430,7 @@ Short definitions so you can read a request and know which noun it is about. Eac
 one has a reference file with the endpoints, the required fields and the traps.
 
 - **Workspace** — the tenant everything belongs to and the thing that gets billed.
-  Requests carry `X-Workspace-Id`, or fall back to the user's default. → `references/workspace.md`
+  Requests carry `X-Workspace-Id`, or fall back to the workspace the token is pinned to. → `references/workspace.md`
 - **Resource (Miget)** — the compute a workload runs on. This is what costs money;
   applications and add-ons draw RAM, CPU and disk from its quota. → `references/workspace.md`
 - **Project** — a grouping inside a workspace, and the unit access can be
@@ -462,7 +462,7 @@ All endpoints are under: `/api/v1/`
 
 ```http
 Authorization: Bearer $MIGET_API_TOKEN
-X-Workspace-Id: {workspace-uuid}  # Optional, uses default if omitted
+X-Workspace-Id: {workspace-uuid}  # Optional, uses the token's pinned workspace if omitted
 Content-Type: application/json
 ```
 
