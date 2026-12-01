@@ -12,7 +12,7 @@ We welcome contributions from the community! Whether it's a bug fix, a new skill
 
 ```
 skills/
-  miget-api/
+  lyngbak-api/
     SKILL.md        # Lyngbak API skill definition
 ```
 

@@ -42,11 +42,11 @@ An **Application** is a deployable service (web app, API, worker, etc.).
 - Apps can have **environment variables** (vars)
 - Apps can have **ports** (exposed ports). Port `5000` is fixed: HTTP traffic on the app's `*.migetapp.com` URL is always served from port `5000` — the app must listen on `5000`, and this port cannot be removed or changed. Additional TCP/UDP ports can be added for custom protocols; they are **private by default** and can be exposed publicly via the expose endpoint (see "Manage App Ports" below, and https://docs.lyngbak.com/networking/ports for the full list of supported ports).
 - Apps can be **public or private** (`private_access`): a private app has no public ingress and is reachable only inside the workspace network. Settable on create/update (default `false`); returned in the app response.
-- Apps have an **internal URL** for app-to-app and addon connections, returned as `internal_url` on the app response in the form `<service_name>.<resource-name>.<region-code>.migetapp.internal:5000`. Traffic from other apps requires `allow_connections: true` on the **destination** app (default `false`, set via `PUT /apps/{uuid}/security`); once enabled, other applications on the same resource (miget) can reach it at its `internal_url`.
+- Apps have an **internal URL** for app-to-app and addon connections, returned as `internal_url` on the app response in the form `<service_name>.<resource-name>.<region-code>.migetapp.internal:5000`. Traffic from other apps requires `allow_connections: true` on the **destination** app (default `false`, set via `PUT /apps/{uuid}/security`); once enabled, other applications on the same resource can reach it at its `internal_url`.
 - Apps also have a **public URL**, returned as `public_url` on the app response in the form `https://<name>.<region-code>.migetapp.com`. The region comes from the compute resource the app runs on, or from `region_code` for an app on Usage Billing or in the workspace pool; every app has one. It is built from `name`, not `label` or `service_name` — and because the server appends a random suffix to `name` at creation, the only reliable way to learn an app's URL is to read `public_url` back from the response. An app with `private_access: true` has no public ingress, so its `public_url` will not answer. Custom domains are **not** included here; they are listed separately under `GET /apps/{uuid}/domains`, which returns `[]` for an app that only has its platform URL.
 - Resource limits are returned as `ram_size` (**MiB**, rounded to 6 decimal places) and `cpu_size` (cores), per instance, the same units `POST` and `PUT /apps` accept. Both are `null` when the app has no quota. The raw `quota` object is still returned, with its own `ram_size` in **bytes** (e.g. `134217728` = 128 MiB), so do not send `quota.ram_size` back as `ram_size`.
 - The app response also returns `basic_auth_enabled` (whether HTTP Basic Auth is enforced at the ingress) and `basic_auth_username` (`null` when none is set). The Basic Auth password is **never** returned.
-- `resource_id` is the UUID of the assigned compute resource, the value `POST /apps` takes; `null` unless `billing` is `"resource"`. `vpc_uuid` and `vpc_subnet_uuid` identify the VPC and subnet the app is attached to, `null` when it is not attached.
+- `resource_id` is the UUID of the assigned compute resource, the value `POST /apps` takes; `null` unless `billing` is `"resource"`. `resource` is that resource as an object, `null` in the same cases; `miget` carries the same object and is deprecated, so read `resource`. `vpc_uuid` and `vpc_subnet_uuid` identify the VPC and subnet the app is attached to, `null` when it is not attached.
 - `project_variables_enabled` says whether the app also receives its project's environment variables. `project_secret_files_enabled` says whether it also mounts its project's secret files; it is changed with `PUT /apps/{uuid}/secret_files/project_files_enabled`.
 - `health_checks` returns every health check setting under the names `PUT /apps/{uuid}/health_checks` takes, so a client can send back what it read. A path or number that was never set is returned as `null` and a flag that was never set as `false`.
 - `scaling_profile` returns the settings under the names `PUT /apps/{uuid}/scaling_profile` takes (`replicas`, `auto_scaling_enabled`, `auto_min_replicas`, `auto_max_replicas`, `scaling_start_time`, `scaling_end_time`, `cpu_threshold`, `memory_threshold`). `scaling_start_time` and `scaling_end_time` are `HH:MM` strings, `null` when no scheduled window is set. An app with no scaling profile runs one instance: `replicas` is `1`, `auto_scaling_enabled` is `false` and the other keys are `null`.
@@ -256,11 +256,11 @@ Instead of `resource_id`, an app can run on Usage Billing: without a resource, b
 
 Pick `size` deliberately: it is what is billed, on every replica. An app on Usage Billing scales up to the workspace's `replicas_per_process` limit, 20 on Team and set by the workspace plan unless raised (`GET /api/v1/workspace/limits`), in `replicas`, `auto_min_replicas` and `auto_max_replicas` of `PUT /api/v1/apps/{uuid}/scaling_profile`, each replica held to the largest standard plan of its CPU class and billed on its own; more is refused with `422`. The first workload on Usage Billing in a region may sit in `pending` a few moments longer than usual before it starts. If the workspace has no subscription to put the monthly minimum on, the request is refused with `422 {"errors": "...", "checkout_url": "..."}` and no app is created; send the person to `checkout_url`, then repeat the request. On an enterprise contract, or in a workspace that turned Usage Billing off, `billing: "pay_per_use"` is refused with a `422`.
 
-The response carries `billing: "pay_per_use"` and `miget: null`.
+The response carries `billing: "pay_per_use"` and `resource: null`.
 
 #### In the workspace pool
 
-On an enterprise contract send `billing: "workspace_pool"` instead, with the same `region_code`, `size` and `tier` (the sizes endpoint returns no prices there). Nothing is billed by the hour; the app counts against the contract's capacity, and a request the pool cannot hold is refused with `422` naming what ran out. The response carries `billing: "workspace_pool"` and `miget: null`. See "Workspace pool" in `references/workspace.md`.
+On an enterprise contract send `billing: "workspace_pool"` instead, with the same `region_code`, `size` and `tier` (the sizes endpoint returns no prices there). Nothing is billed by the hour; the app counts against the contract's capacity, and a request the pool cannot hold is refused with `422` naming what ran out. The response carries `billing: "workspace_pool"` and `resource: null`. See "Workspace pool" in `references/workspace.md`.
 
 #### Deployment Configuration by Method
 
@@ -289,7 +289,7 @@ The response's `deployment_config` of a `git_push` app also carries `ssh_url` an
 
 **Helping the user deploy a `git_push` app — SSH first.** There are two ways to authenticate, and they are not equally convenient. **Prefer SSH.** It uses the SSH key already on the user's account, needs no Git token, and every step is doable over the API. Fall back to HTTPS only when SSH genuinely will not work.
 
-*Read the remote from `GET /api/v1/apps/{uuid}`: `deployment_config.ssh_url` and `deployment_config.https_url` are the two remotes of a `git_push` app, ready to use.* An app on Usage Billing or in the workspace pool has no resource (`miget` is `null`), so these two fields are the only place its remote is given; do not try to build it yourself. They are built from `region.code`, the namespace the app runs in and its `name`. **The repository path is the app's `name`, with its random suffix — `wall-pfhqv`, not `wall`.** Do not substitute `service_name` or `label`, and do not strip the suffix because it looks like noise: `service_name` is the unsuffixed form and belongs to `internal_url` only. Pushing to the unsuffixed path fails to authenticate against a repository that does not exist. The first path segment is the resource or namespace name (`migetmxq`), never the resource's display label.
+*Read the remote from `GET /api/v1/apps/{uuid}`: `deployment_config.ssh_url` and `deployment_config.https_url` are the two remotes of a `git_push` app, ready to use.* An app on Usage Billing or in the workspace pool has no resource (`resource` is `null`), so these two fields are the only place its remote is given; do not try to build it yourself. They are built from `region.code`, the namespace the app runs in and its `name`. **The repository path is the app's `name`, with its random suffix — `wall-pfhqv`, not `wall`.** Do not substitute `service_name` or `label`, and do not strip the suffix because it looks like noise: `service_name` is the unsuffixed form and belongs to `internal_url` only. Pushing to the unsuffixed path fails to authenticate against a repository that does not exist. The first path segment is the resource or namespace name (`migetmxq`), never the resource's display label.
 
 **Option A — SSH (default).**
 
@@ -300,28 +300,28 @@ The response's `deployment_config` of a `git_push` app also carries `ssh_url` an
    ```bash
    git config push.autoSetupRemote true
    # deployment_config.ssh_url from the API response, verbatim.
-   git remote add miget {deployment_config.ssh_url}
-   git push miget
+   git remote add lyngbak {deployment_config.ssh_url}
+   git push lyngbak
    ```
 
    A filled-in example, so the shape is unambiguous:
 
    ```bash
-   git remote add miget git@ssh.eu-east-1.migetapp.com:migetmxq/wall-pfhqv.git
+   git remote add lyngbak git@ssh.eu-east-1.migetapp.com:migetmxq/wall-pfhqv.git
    ```
 
 **Option B — HTTPS with a Git token.** Git tokens are not on the API in any form — they cannot be listed, read, or created through it — so this route always ends in the dashboard. Use it only if SSH is unavailable (a network that blocks port 22, or a user who cannot add a key).
 
 1. Send the user to `https://app.lyngbak.com/apps/{APP_UUID}/settings#git_tokens` to reveal or create a token.
-   - Default token: the **username** is the resource (miget) name, the **password** is the token value.
+   - Default token: the **username** is the resource name, the **password** is the token value.
    - Any token the user adds: the **username** is the token's name, the **password** is the token value.
    - A token is viewable exactly once. "Token already seen" means it is gone for good and they must create a new one — revoking the default token disables HTTPS deploys entirely.
 2. Add the remote and push:
 
    ```bash
    git config push.autoSetupRemote true
-   git remote add miget {deployment_config.https_url}
-   git push miget
+   git remote add lyngbak {deployment_config.https_url}
+   git push lyngbak
    ```
 
    Git prompts for the username and password from step 1. Note the host differs from the SSH one: HTTPS is `git.{region}.miget.io`, SSH is `ssh.{region}.migetapp.com`. The path segments are the same as in the SSH remote.
@@ -527,7 +527,7 @@ Typical values: `npx drizzle-kit migrate` (Drizzle), `alembic upgrade head` (Ale
 
 **Kamal-specific requirements:**
 - The `builder` should be `"dockerfile"` (Kamal builds images locally using Docker).
-- The **registry password** is auto-generated by the platform. After creation, retrieve it via `GET /api/v1/apps/{uuid}` - the response includes the deployment config with the password. The user must set this password as the `MIGET_REGISTRY_PASSWORD` environment variable on their local machine for `kamal deploy` to authenticate with the registry.
+- The **registry password** is auto-generated by the platform. After creation, retrieve it via `GET /api/v1/apps/{uuid}` - the response includes the deployment config with the password. The user must set this password as the `LYNGBAK_REGISTRY_PASSWORD` environment variable on their local machine for `kamal deploy` to authenticate with the registry.
 - After creation, the app's deployment config will also contain registry hostname, username, image path, and SSH endpoint info needed for the user's `config/deploy.yml`. Retrieve it via `GET /api/v1/apps/{uuid}`.
 - The deploy button / `POST /api/v1/apps/{uuid}/deploy` is **not used** for Kamal apps - the user deploys from their machine.
 - You **cannot switch** an existing app to Kamal. The app must be created with `deployment_method: "kamal"` from the start.
@@ -934,7 +934,7 @@ Stores credentials for pulling images from a private registry. The returned `uui
 - At least one of the following optional fields must be provided
 
 **Optional fields:**
-- `allow_connections` (boolean) - Allow other applications on the same resource (miget) to connect to this app over the internal network
+- `allow_connections` (boolean) - Allow other applications on the same resource to connect to this app over the internal network
 - `basic_auth_enabled` (boolean) - Enable Basic Authentication for the application
 - `basic_auth_username` (string) - Username for Basic Authentication (required when `basic_auth_enabled` is true)
 - `basic_auth_password` (string) - Password for Basic Authentication (required when `basic_auth_enabled` is true, leave blank to keep current password)
@@ -1077,8 +1077,8 @@ If you skip this decision, the user ends up with an app that cannot deploy.
 clone — you cannot discover them afterwards:
 
 ```bash
-curl -H "Authorization: Bearer $MIGET_API_TOKEN" https://app.lyngbak.com/api/v1/apps/{source-uuid}/addons
-curl -H "Authorization: Bearer $MIGET_API_TOKEN" https://app.lyngbak.com/api/v1/apps/{source-uuid}/cronjobs
+curl -H "Authorization: Bearer $LYNGBAK_API_TOKEN" https://app.lyngbak.com/api/v1/apps/{source-uuid}/addons
+curl -H "Authorization: Bearer $LYNGBAK_API_TOKEN" https://app.lyngbak.com/api/v1/apps/{source-uuid}/cronjobs
 ```
 
 `clone_data` on an add-on copies its **contents** — database rows, stored files. Without
@@ -1129,7 +1129,7 @@ A clone does not have to run where its source does. Instead of `resource_id`, se
 - `tier` (string) - `"hobby"` (a shared slice of CPU) or `"pro"` (dedicated cores), implied by `size` when one is given. **Defaults to the source app's CPU class** (Pro when the source runs on a dedicated-CPU resource or on Usage Billing with dedicated CPU). Permanent for the clone.
 - `size` (string) - A size code from `GET /api/v1/workspace/pay_per_use/sizes`. **Leaving it out keeps the source app's CPU and RAM**, with CPU capped at the largest standard plan of the CPU class. `cpu_size`, `ram_size` and the free size are refused with `422` — a clone is never free compute — and so is `size` on a clone onto a resource.
 
-The application and every add-on you clone are each held to what one workload without a resource can have: more RAM or disk than that is refused with `422` before the clone is created, and an add-on's CPU is capped there. A clone that is the first workload without a resource in its region and CPU class is refused with `422` while that capacity is set up — repeat the request after a minute. If the workspace has to pay the $5 monthly minimum first, the request is refused with `422 {"error": "...", "checkout_url": "..."}` and no app is created; send the person to `checkout_url`, then repeat the request. The response carries `pay_per_use`, `workspace_pool` and `miget: null` as a new app placed that way does.
+The application and every add-on you clone are each held to what one workload without a resource can have: more RAM or disk than that is refused with `422` before the clone is created, and an add-on's CPU is capped there. A clone that is the first workload without a resource in its region and CPU class is refused with `422` while that capacity is set up — repeat the request after a minute. If the workspace has to pay the $5 monthly minimum first, the request is refused with `422 {"error": "...", "checkout_url": "..."}` and no app is created; send the person to `checkout_url`, then repeat the request. The response carries `pay_per_use`, `workspace_pool` and `resource: null` as a new app placed that way does.
 
 #### After the call
 
@@ -1204,7 +1204,7 @@ PUT /api/v1/apps/{app-uuid}/deployment
 
 ```http
 # 1. Authenticate — every request below carries this header
-Authorization: Bearer $MIGET_API_TOKEN
+Authorization: Bearer $LYNGBAK_API_TOKEN
 
 # 2. Get or create resource
 GET /api/v1/resources
@@ -1308,7 +1308,7 @@ GET /api/v1/apps/{app-uuid}
 #   - registry hostname, username, image path, and registry password
 #   - SSH endpoint hostname and port
 # Use these values to create your local config/deploy.yml
-# Set the registry password as MIGET_REGISTRY_PASSWORD env var locally
+# Set the registry password as LYNGBAK_REGISTRY_PASSWORD env var locally
 
 # 6. (Optional) Add environment variables for the app
 POST /api/v1/apps/{app-uuid}/vars

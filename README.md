@@ -17,7 +17,7 @@ npx skills add lyngbak-cloud/agent-skills
 
 ### Available skills
 
-- **miget-api** - Deploy and manage apps, databases, buckets, and services on Lyngbak. Covers authentication, resource provisioning, deployments, addons, domains, environment variables, and all API endpoints.
+- **lyngbak-api** (formerly `miget-api`) - Deploy and manage apps, databases, buckets, and services on Lyngbak. Covers authentication, resource provisioning, deployments, addons, domains, environment variables, and all API endpoints.
 
 ### Authentication
 
@@ -25,14 +25,14 @@ Before using the skill, set up your Lyngbak API token:
 
 1. Sign in at [app.lyngbak.com](https://app.lyngbak.com)
 2. Go to **My Account > [API Tokens](https://app.lyngbak.com/my_account#api_tokens)**
-3. Create a new token (it starts with `miget_live_`)
+3. Create a new token (it starts with `lyngbak_live_`; a token created before the rename starts with `miget_live_` and keeps working)
 4. Export it in your shell:
 
 ```bash
-export MIGET_API_TOKEN="miget_live_xxxxxxxxxxxxx"
+export LYNGBAK_API_TOKEN="lyngbak_live_xxxxxxxxxxxxx"
 ```
 
-The agent will automatically detect the token from your environment. For persistent setup, add the export to your `~/.zshrc` or `~/.bashrc`.
+The agent will automatically detect the token from your environment. A token already stored as `MIGET_API_TOKEN` keeps working. For persistent setup, add the export to your `~/.zshrc` or `~/.bashrc`.
 
 ### Usage
 

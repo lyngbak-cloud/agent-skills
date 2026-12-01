@@ -14,7 +14,7 @@ will not be wired together.
 - [What a stack is](#stacks-docker-compose)
 - [Endpoints](#endpoints)
 - [Creating one](#create-stack-post-apiv1stacks)
-- [From the Lyngbak catalogue](#11a-deploy-a-known-app-from-the-miget-catalogue-deployablesh)
+- [From the Lyngbak catalogue](#11a-deploy-a-known-app-from-the-lyngbak-catalogue-deployablesh)
 - [From a plain compose file](#11b-repos-with-a-compose-file-but-no-composemigetyaml)
 
 ## Stacks (Docker Compose)
@@ -105,7 +105,7 @@ POST /api/v1/stacks
 {
   "repository_url": "https://github.com/acme/shop.git",
   "branch": "main",
-  "resource_id": "{miget-uuid}",
+  "resource_id": "{resource-uuid}",
   "project_id": "{project-uuid}",
   "label": "Shop",
   "env_var_overrides": { "web": { "STRIPE_API_KEY": "sk_live_..." } },

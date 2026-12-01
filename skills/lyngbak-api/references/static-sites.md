@@ -94,7 +94,7 @@ actually responds, before telling the user the site is live.
 
 ```bash
 curl -X POST "https://lyngbak.com/api/v1/static/{uuid}/deployments" \
-  -H "Authorization: Bearer $MIGET_API_TOKEN" \
+  -H "Authorization: Bearer $LYNGBAK_API_TOKEN" \
   -F "archive=@site.zip"
 ```
 
@@ -132,8 +132,8 @@ sftp {sftp_username}@ssh.{region}.migetapp.com
    the SFTP runbook, via `GET`/`POST /api/v1/users/me/ssh_keys`.
 
 ```bash
-git remote add miget {git_ssh_url}
-git push miget main
+git remote add lyngbak {git_ssh_url}
+git push lyngbak main
 ```
 
 4. Every push builds the site and deploys the output. There is no deploy endpoint for
