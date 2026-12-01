@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4 — 2026-12-01
+
+A Compose service on Usage Billing that sets no CPU is sized by its RAM alone.
+
+- **A Compose service on Usage Billing that sets no `cpu`**, managed services included, runs and is billed at the smallest size of its tier that holds its RAM, not at half a core: `ram: "256Mi"` becomes `hobby-0.25c-512m`
+
 ## 1.2.3 — 2026-11-26
 
 An agent can list the workspaces a token can act in.
