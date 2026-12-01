@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2 — 2026-11-25
+
+A user token without `X-Workspace-Id` acts on the workspace it is pinned to, and an app can be looked up by its exact name.
+
+- **A user token is pinned to a workspace**: without `X-Workspace-Id` it acts on the workspace the user was in when the token was created (an older token is pinned on its first request without the header), not on whichever workspace the dashboard has selected. If the user has since lost access to it, every request without the header answers `403` asking for `X-Workspace-Id`. A workspace token always acts on its own workspace
+- **`GET /api/v1/apps?name=`** returns only the app with exactly that `name` (the suffixed one the server assigned, not the `label`), or `[]`, so a name resolves to its `uuid` without listing every app
+
 ## 1.2.1 — 2026-11-23
 
 The webhook reference names what `scaling_limit_reached` carries for a worker a deploy could not start in full.
