@@ -1,7 +1,7 @@
 ---
 name: miget-api
 description: Deploy and manage apps, databases, buckets, private networks and services on Miget PaaS. Covers authentication, resource provisioning, deployments, add-ons, domains, environment variables, VPCs and VPN, and every API endpoint. Use this skill whenever the user mentions Miget, deploying an app to Miget, a miget/resource, or asks to ship, host, scale or debug an application on the Miget platform — including when they only describe the goal ("get this Rails app online", "give my database a private address") without naming Miget.
-version: 1.2.2
+version: 1.2.3
 ---
 
 # Miget API - Guide for AI Agents
@@ -430,7 +430,8 @@ Short definitions so you can read a request and know which noun it is about. Eac
 one has a reference file with the endpoints, the required fields and the traps.
 
 - **Workspace** — the tenant everything belongs to and the thing that gets billed.
-  Requests carry `X-Workspace-Id`, or fall back to the workspace the token is pinned to. → `references/workspace.md`
+  Requests carry `X-Workspace-Id`, or fall back to the workspace the token is pinned to;
+  `GET /api/v1/workspaces` lists the ones the token can act in. → `references/workspace.md`
 - **Resource (Miget)** — the compute a workload runs on. This is what costs money;
   applications and add-ons draw RAM, CPU and disk from its quota. → `references/workspace.md`
 - **Project** — a grouping inside a workspace, and the unit access can be

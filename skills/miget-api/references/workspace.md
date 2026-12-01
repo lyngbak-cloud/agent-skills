@@ -28,6 +28,7 @@ Miget uses **workspace-based multi-tenancy**. Each user can belong to multiple w
   ```http
   X-Workspace-Id: {workspace-uuid}
   ```
+- **Listing workspaces:** `GET /api/v1/workspaces` returns the workspaces the token can act in, sorted by name, each with `uuid` (the value to send as `X-Workspace-Id`), `name`, `role` (the caller's role there, `admin` for the owner) and `default` (the workspace currently selected in the dashboard). Suspended workspaces are listed too. A workspace token gets only its own workspace, with `role: null` and `default: false`. `default` is not the workspace a request without the header acts on — a user token acts on the one it is pinned to — so send `X-Workspace-Id` rather than relying on it.
 
 ## Stopping the bill
 
@@ -176,6 +177,10 @@ different value than asked — or declined with a reason. One request per limit 
 at a time; a second is refused with `422`. Tell the user it is not immediate.
 
 ## Endpoints
+
+## Workspaces
+
+- `GET /api/v1/workspaces` - The workspaces the token can act in, sorted by name: `uuid`, `name`, `role` and `default` (see "Workspaces"). A workspace token gets only its own. `X-Workspace-Id` is ignored. No permission beyond being signed in
 
 ## Workspace Billing
 
