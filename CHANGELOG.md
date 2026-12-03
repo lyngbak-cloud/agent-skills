@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.5 — 2026-12-03
+
+The VPN is included on an enterprise contract only.
+
+- **VPN gateways and site-to-site tunnels are included on an enterprise contract**, not on every enterprise workspace. An enterprise workspace without a contract pays for them like any plan: $29/mo per gateway and $199/mo per tunnel
+
 ## 1.2.4 — 2026-12-01
 
 A Compose service on Usage Billing that sets no CPU is sized by its RAM alone.
