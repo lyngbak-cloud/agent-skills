@@ -242,5 +242,5 @@ The VPC itself is included on paid plans. The VPN is the add-on:
   WireGuard.
 - **$199/mo per site-to-site tunnel**, counted from the tunnels that exist.
 
-Enterprise has both included. Deleting a tunnel stops its charge; the public
+An enterprise contract has both included. Deleting a tunnel stops its charge; the public
 address it held is only returned to the region's pool when the VPC is deleted.

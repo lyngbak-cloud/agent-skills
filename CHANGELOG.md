@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 — 2026-12-01
+## 1.3.0 — 2026-12-04
 
 Miget is now Lyngbak. The skill is renamed `lyngbak-api`, describes the platform under its new name and points at the new addresses.
 
@@ -11,6 +11,12 @@ Miget is now Lyngbak. The skill is renamed `lyngbak-api`, describes the platform
 - **Apps, buckets and stacks return `resource`,** the assigned resource or `null`; `miget` carries the same object and is deprecated
 - **Git push instructions use the `lyngbak` remote** and Kamal instructions the `LYNGBAK_REGISTRY_PASSWORD` secret. Both names live only on the user's machine, so an existing `miget` remote or secret keeps working
 - **Lyngbak is described as the agentic infrastructure cloud,** billed the way you run it: a flat resource, Usage Billing by the second, or both
+
+## 1.2.5 — 2026-12-03
+
+The VPN is included on an enterprise contract only.
+
+- **VPN gateways and site-to-site tunnels are included on an enterprise contract**, not on every enterprise workspace. An enterprise workspace without a contract pays for them like any plan: $29/mo per gateway and $199/mo per tunnel
 
 ## 1.2.4 — 2026-12-01
 
