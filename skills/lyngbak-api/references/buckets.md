@@ -21,7 +21,7 @@ quoting a parser error rather than a field name.
 
 A **Bucket** is an S3-compatible object storage container.
 
-- Buckets are attached to a **Resource** (Miget) for quota management
+- Buckets are attached to a **Resource** for quota management
 - Buckets may belong to a **Project**, but the field is optional — a bucket with no project stays at workspace level. It is never inferred: omit `project_id` and the bucket is unassigned, even when the workspace has exactly one project. A bucket without a project satisfies no assignment, so it cannot be created on — or left sitting on — an assigned resource
 - Buckets can be **public** or **private** visibility
 - Buckets have **S3 credentials** (access key / secret key) returned in the `GET /api/v1/buckets/{uuid}` response - use these for direct S3 API access via any S3-compatible client
@@ -57,14 +57,14 @@ included, so `docs/report.pdf` goes in the path as `docs%2Freport.pdf`.
 
 ## Create Bucket (`POST /api/v1/buckets`)
 
-**A workspace holds a limited number of buckets:** `buckets_per_workspace` (50 on Personal, 100 on Team, 150 on Organization, 200 on Enterprise, unless Miget set another value); past it the request is refused with `422` naming the limit. Read `GET /api/v1/workspace/limits` before creating one.
+**A workspace holds a limited number of buckets:** `buckets_per_workspace` (50 on Personal, 100 on Team, 150 on Organization, 200 on Enterprise, unless Lyngbak set another value); past it the request is refused with `422` naming the limit. Read `GET /api/v1/workspace/limits` before creating one.
 
 **Required fields:**
 - `label` (string) - Human-readable display name for the bucket
 
 **Optional but important:**
 - `resource_id` (string) - UUID of the compute resource to attach the bucket to (get from `GET /api/v1/resources`), or the legacy alias `miget_id` (deprecated). One of `resource_id`, `miget_id` or `billing` is required.
-- `billing` (string) - `"pay_per_use"` keeps the bucket without a resource and pays for the data it holds, measured every hour (see `references/workspace.md`), with `region_code` for where; `resource_id` is then ignored. A workspace with no subscription for the monthly minimum gets `422` with `error` and a `checkout_url` to complete first. On an enterprise contract, `"workspace_pool"` keeps it without a resource in the workspace pool instead, with `region_code`; its `disk_size` counts against the contract's storage and a bucket the pool cannot hold is refused with `422`. `"resource"` (the default) keeps it on `resource_id`. The response carries `billing` and, without a resource, `miget: null`.
+- `billing` (string) - `"pay_per_use"` keeps the bucket without a resource and pays for the data it holds, measured every hour (see `references/workspace.md`), with `region_code` for where; `resource_id` is then ignored. A workspace with no subscription for the monthly minimum gets `422` with `error` and a `checkout_url` to complete first. On an enterprise contract, `"workspace_pool"` keeps it without a resource in the workspace pool instead, with `region_code`; its `disk_size` counts against the contract's storage and a bucket the pool cannot hold is refused with `422`. `"resource"` (the default) keeps it on `resource_id`. The response carries `billing` and, without a resource, `resource: null` (`miget`, deprecated, is the same).
 - `project_id` (string) - UUID of the project the bucket belongs to (get from `GET /api/v1/projects`). Never inferred: omit it and the bucket is created with no project, even in a workspace with a single project. Send `null` on `PUT /api/v1/buckets/{uuid}` to unassign an existing bucket.
 - `visibility` (string) - Bucket visibility: `"public_access"` or `"private_access"` (default: `"private_access"`)
 - `disk_size` (float) - Disk allocation in GiB (default: 0.1). With `billing` `"pay_per_use"` it is the most the bucket may hold, not what it is charged for

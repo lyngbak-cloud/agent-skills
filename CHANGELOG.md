@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0 — 2026-12-04
+
+Miget is now Lyngbak. The skill is renamed `lyngbak-api`, describes the platform under its new name and points at the new addresses.
+
+- **The skill is now `lyngbak-api`** (it was `miget-api`). It still activates when the user says Miget, and offers to remove a leftover `miget-api` copy so two versions do not compete. It installs from `lyngbak-cloud/agent-skills` and checks that repository's releases for updates
+- **The API is at `https://app.lyngbak.com/api/v1`,** tokens are created at `app.lyngbak.com`, and the docs are at `docs.lyngbak.com`
+- **New API tokens start with `lyngbak_live_`**; tokens that start with `miget_live_` keep working, on the API and on the metrics endpoints
+- **The token lives in `LYNGBAK_API_TOKEN`.** The skill uses `MIGET_API_TOKEN` when only that one is set, and stores a new token under the new name
+- **Apps, buckets and stacks return `resource`,** the assigned resource or `null`; `miget` carries the same object and is deprecated
+- **Git push instructions use the `lyngbak` remote** and Kamal instructions the `LYNGBAK_REGISTRY_PASSWORD` secret. Both names live only on the user's machine, so an existing `miget` remote or secret keeps working
+- **Lyngbak is described as the agentic infrastructure cloud,** billed the way you run it: a flat resource, Usage Billing by the second, or both
+
 ## 1.2.5 — 2026-12-03
 
 The VPN is included on an enterprise contract only.
