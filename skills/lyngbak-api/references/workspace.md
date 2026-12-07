@@ -291,6 +291,7 @@ Shared across every app in the project that has project secret files enabled. Sa
 
 - `GET /api/v1/users/me` - Get current user profile
 - `GET /api/v1/users/me/credits` - The user's own credits, referral code and their history. A user collects credits from referrals and posts; they pay for nothing until transferred to a workspace with `POST /api/v1/workspace/credits/transfer`
+- `DELETE /api/v1/users/me/api_token` - Revoke the personal API token that authenticated this request. It stops working at once and stays listed, inactive, among the account's tokens; answers `204`. A request signed in with a JWT has no token to revoke and answers `422`. Use it to sign out a credential you no longer need instead of leaving it live
 
 ## SSH Keys
 
