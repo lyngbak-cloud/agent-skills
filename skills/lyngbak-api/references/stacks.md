@@ -52,7 +52,7 @@ A stack deploys a multi-service app from a `docker-compose.yml` in a Git reposit
 **Required fields:**
 - `repository_url` (string) - Git repository URL (GitHub or public HTTPS Git)
 - `branch` (string) - Git branch to deploy
-- `resource_id` (string) - UUID of the compute resource to deploy onto, **or** `billing: "pay_per_use"` with `region_code` (and optionally `tier`, `"hobby"` or `"pro"`) to deploy without a resource: every app and service of the stack then pays for what it reserves while it runs, each on its own (see `references/workspace.md`), **or** on an enterprise contract `billing: "workspace_pool"` with `region_code` to run them in the workspace pool, refused with `422` when the stack does not fit what is left of it
+- `resource_id` (string) - UUID of the compute resource to deploy onto, **or** `billing: "pay_per_use"` with `region_code` (and optionally `tier`, `"hobby"` or `"pro"`) to deploy without a resource: every app and service of the stack then pays for what it reserves while it runs, each on its own (see `references/workspace.md`), **or** on an enterprise contract `billing: "workspace_pool"` with `region_code` to run them in the workspace pool, refused with `422` when the stack does not fit what is left of it. A resource still being set up is accepted: the stack is created at once and its first build starts once the resource is up
 - One of `project_id` (string, existing project UUID) **or** `new_project_name` (string, creates a new project)
 
 **Optional:**

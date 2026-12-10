@@ -1,7 +1,7 @@
 # Lyngbak Agent Skills
 
 [![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.3.2-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.3.3-green.svg)](CHANGELOG.md)
 
 Agent skills for [Lyngbak](https://lyngbak.com) (formerly Miget) - the agentic infrastructure cloud, where developers and their coding agents deploy and manage applications, databases, and services.
 

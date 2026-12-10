@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.3 — 2026-12-10
+
+Document the 7-day free trial, free MySQL, and creating on a resource that is still being set up.
+
+- **The free trial on Hobby 5 (`hobby-2c-4g`) is 7 days,** down from 30. It still applies only to that plan bought on its own, with no `components`
+- **A trial needs no saved card beforehand:** the checkout collects it, and each card is good for one trial. A card already used for one is caught at the checkout, which then offers the plan at its normal price, or right after it, when no resource is created and nothing is charged
+- **Free compute includes one free MySQL service,** next to PostgreSQL and Valkey; `GET /api/v1/workspace/pay_per_use/sizes?workload=mysql` lists its free size
+- **A resource still being set up is accepted** by `POST /api/v1/apps`, `POST /api/v1/buckets`, `POST /api/v1/services` and `POST /api/v1/stacks`, and by add-ons and cron jobs on an app placed on one: the record is created at once and starts once the resource is up, or fails if the resource fails to set up. A PostgreSQL `external_replica` is the exception, refused with `422` until the resource is up
+- **`auto_sleep` on a database** says whether it hibernates when idle: `true` for a PostgreSQL on free compute and when set at creation or by `PUT`, otherwise `false`
+
 ## 1.3.2 — 2026-12-10
 
 Document rebuilding a PostgreSQL replica, the automatic rebuild setting and the database health webhooks.
