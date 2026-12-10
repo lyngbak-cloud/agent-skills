@@ -1,7 +1,7 @@
 ---
 name: lyngbak-api
 description: Deploy and manage apps, databases, buckets, private networks and services on Lyngbak (formerly Miget), the agentic infrastructure cloud. Covers authentication, resource provisioning, deployments, add-ons, domains, environment variables, VPCs and VPN, and every API endpoint. Use this skill whenever the user mentions Lyngbak or Miget, deploying an app to Lyngbak, a miget/resource, or asks to ship, host, scale or debug an application on Lyngbak — including when they only describe the goal ("get this Rails app online", "give my database a private address") without naming Lyngbak.
-version: 1.3.1
+version: 1.3.2
 ---
 
 # Lyngbak API - Guide for AI Agents

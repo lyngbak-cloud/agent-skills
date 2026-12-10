@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2 — 2026-12-10
+
+Document rebuilding a PostgreSQL replica, the automatic rebuild setting and the database health webhooks.
+
+- **`POST /api/v1/apps/{uuid}/addons/{id}/rebuild_instance` and `POST /api/v1/services/{id}/rebuild_instance` rebuild one replica instance:** its data is deleted and copied again from the primary while the database stays available. The primary, and an instance while another operation runs on the cluster, are refused
+- **`auto_heal` on a PostgreSQL add-on or service** (default `true`) decides whether the platform rebuilds a replica instance that cannot rejoin its primary; `false` leaves it alone
+- **Three webhook events for databases:** `database_disk_alert` (80% or 95% full, or Postgres stopped on a full disk), `database_unhealthy` (no healthy primary, a crash-looping instance, a replica that stayed down or could not be rebuilt) and `database_replica_rebuilt` (with `instance`, `trigger` and `reason`)
+
 ## 1.3.1 — 2026-12-07
 
 Document how to revoke the API token a request was made with.
