@@ -45,12 +45,15 @@ Workspace-level outbound webhooks. Lyngbak POSTs a signed JSON payload to your e
 | `certificate_expiring` | An SSL certificate is 30, 7, or 1 day from expiring without renewing |
 | `domain_verified` | Domain verification finished, whether it verified or failed |
 | `quota_alert` | Observability ingestion crossed a warning or critical threshold |
+| `database_disk_alert` | A database's disk crossed 80% or 95% full, or filled up and stopped Postgres |
+| `database_unhealthy` | A database had no healthy primary, an instance kept crash-looping, or a replica stayed down or could not be rebuilt automatically |
+| `database_replica_rebuilt` | A database replica was rebuilt from its primary, automatically or on request |
 
 There is no separate build event — on Lyngbak the build and the deployment are one lifecycle, and `build_id` *is* the deployment UUID.
 
 **Preview environments are separate apps.** A preview environment is created as its own application with its own UUID, so a webhook narrowed with `app_uuids` does not receive its events even when the parent application is listed. Set `include_review_apps: true` to have those events matched against the parent as well. A webhook covering every app in the workspace already receives them, which is worth knowing before opening a busy repository's pull requests.
 
-`quota_alert` belongs to the workspace rather than to any one app, so it is delivered to every subscribed webhook regardless of `app_uuids`. Every other event carries `data.app_id` and respects app scoping.
+`quota_alert` belongs to the workspace rather than to any one app, so it is delivered to every subscribed webhook regardless of `app_uuids`. The database events carry `data.app_id` and respect app scoping only for an add-on of an application; a standalone database carries `data.service_id` instead and, like `quota_alert`, goes to every subscribed webhook. Every other event carries `data.app_id` and respects app scoping.
 
 **Static site deployments fire these events too**, with `data.app_id` set to the static site's UUID — the same UUID `GET /api/v1/static` returns, and the one to pass in `app_uuids` to scope a webhook to a site. A `zip` or `sftp` deployment carries no commit, so `commit_sha`, `commit_message` and `branch` come back `null`.
 
@@ -82,6 +85,10 @@ There is no separate build event — on Lyngbak the build and the deployment are
 **`scaling_limit_reached` for a worker** carries `data.process`, `data.requested` and `data.allowed`: a deploy asked app.json for more replicas of that worker than its resource has room for, and started `allowed` of them (none when `0`). The application's web keeps running. **`app_stopped` for a worker** carries `data.process`, the worker's name; the application's web keeps running, and the next deploy starts the worker again. **`app_unhealthy` and `app_crash_loop` for a worker** carry `data.process` too, and no `data.probe_path`: the probes configured on the application are the web's.
 
 **App lifecycle events name the resource.** `app_state_changed`, `app_unhealthy`, `app_crash_loop`, `app_stopped`, `app_blocked` and `scaling_limit_reached` carry `data.resource_name` and `data.labels` — the resource the application runs on and the labels set on it, an empty array when it has none. `app_state_changed` also carries `data.state`, one of `started`, `stopped`, `failed` or `restart_scheduled`; `restart_scheduled` is sent when a restart is requested, and the `started` that follows once it is running is a second event. A free-plan application going to sleep, or waking on traffic, sends no `app_state_changed`.
+
+**Database events** carry `data.alert_type`: `disk_warning` (80% full) or `disk_critical` (95% full, or Postgres stopped because the disk is full) for `database_disk_alert`, and `no_primary`, `crash_loop`, `replica_stuck` or `replica_rebuild_failed` for `database_unhealthy`. They also carry `addon_id`, `addon_name`, `label`, `type`, `resource_name` and `labels`, and when the cluster reports them `instance` (the instance's pod), `percent`, `used` and `limit` (for example `"9.0 Gi"`) and `detail` (the cluster's own wording, such as `Not enough disk space` or `CrashLoopBackOff`). `settings_url` links to the database's settings, where its disk size is increased; it is absent for a database that belongs to neither an application nor a standalone service. Each database sends each `alert_type` at most once every 24 hours; `disk_critical` is a separate type, so it still arrives after a `disk_warning`.
+
+`database_replica_rebuilt` carries `data.instance`, `data.trigger` (`auto` or `user`), `data.reason` (`timeline_fork` or `wal_removed` for an automatic rebuild, `user_request` for a requested one, absent when the cause was not recognised), `detail`, and the same identifying fields as the other database events. It is sent for every rebuild, requested or automatic.
 
 **Verifying a delivery.** Requests follow the [Standard Webhooks](https://standardwebhooks.com) specification, so any Standard Webhooks library verifies them as-is. Three headers accompany every POST:
 
