@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 — 2026-12-07
+
+Document how to revoke the API token a request was made with.
+
+- **`DELETE /api/v1/users/me/api_token` revokes the personal token that authenticated the request:** it stops working at once and stays listed, inactive, among the account's tokens; the answer is `204`. A request signed in with a JWT has no token to revoke and answers `422`, and a workspace token is refused with `403` like everything under `/users/me`. An agent that created a token for one job can now sign it out instead of leaving it live
+
 ## 1.3.0 — 2026-12-04
 
 Miget is now Lyngbak. The skill is renamed `lyngbak-api`, describes the platform under its new name and points at the new addresses.
