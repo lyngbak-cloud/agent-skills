@@ -134,7 +134,7 @@ The `health_checks` object above is shortened: it always carries all 24 keys (re
 ## App Deployments
 
 - `GET /api/v1/apps/{uuid}/deployments` - List deployments (optional filters: `status` (pending/running/completed/failed/cancelling/cancelled), `period` (7days/30days/90days/all)). Each record includes `commit_sha`, `commit_message`, and `branch` for git-based deployment methods (null otherwise).
-- `GET /api/v1/apps/{uuid}/deployments/{id}` - Get deployment details
+- `GET /api/v1/apps/{uuid}/deployments/{id}` - Get deployment details; a failed one also carries `failure_message` and `diagnosis` (see "When a deployment fails" below)
 - `GET /api/v1/apps/{uuid}/deployments/{id}/logs` - Get build logs (text/plain, available after deployment completes)
 - `GET /api/v1/apps/{uuid}/deployments/{id}/stream_logs` - Stream logs in real-time (SSE, text/event-stream, for running deployments)
 - `POST /api/v1/apps/{uuid}/deployments/{id}/cancel` - Cancel running deployment (only deployments in 'running' state can be cancelled)
@@ -912,6 +912,22 @@ Stores credentials for pulling images from a private registry. The returned `uui
 - "Which registry provider? (docker_hub, github, gitlab, aws_ecr, azure, digitalocean, quay, generic)"
 - "What's the registry username and access token/password?"
 - "For generic/aws_ecr/azure registries: what's the registry hostname?"
+
+## When a deployment fails
+
+A deployment in state `failed` says why on `GET /api/v1/apps/{uuid}/deployments/{id}`:
+
+- **`failure_message`** — the reason in the panel's words, available as soon as it fails.
+- **`diagnosis`** — what went wrong, where, and what to do, read from the build log and the failure reason. It arrives shortly after the failure, once the build log is in (about half a minute at most without one), and stays `null` for a cancelled build. Fields:
+  - `rule`: which check matched, for example `build_command_failed`, `dependency_install_failed`, `lockfile_out_of_sync`, `environment_variable_missing`, `command_not_found`, `copy_source_missing`, `language_not_detected`, `release_failed`; `unrecognised` when none did, with `failure_message` as the cause.
+  - `stage`: `fetch`, `build`, `release`, `start` or `publish` (a static site's upload).
+  - `platform`: `true` when the cause is on the platform's side; deploying again is then the fix, and the platform has been alerted.
+  - `cause` and `fix`: what happened and what to do; `fix` is absent when `cause` already says it.
+  - Where it is known: `step` and `dockerfile_line` (the failed build step's command and its line, for an app built from its own Dockerfile), `exit_code`, `file` and `line` (the source file the build error names), and `variable`, `command` or `image`.
+
+The same diagnosis opens a `deploy_failed` issue on the app (`GET /api/v1/issues?app_id={uuid}`, `details.deployment_uuid` names the deployment), which the app's next completed deployment resolves. The full build log is at `/deployments/{id}/logs`.
+
+To fix a failed deploy: read `diagnosis`; if `platform` is `false`, change what `fix` says (code, lockfile, environment variable, Dockerfile, settings) and deploy again; if `platform` is `true`, deploy again.
 
 ## Rollback Deployment (`POST /api/v1/apps/{uuid}/deployments/{id}/rollback`)
 

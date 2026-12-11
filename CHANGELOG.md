@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.5 — 2026-12-11
+
+Document paging through the list of issues.
+
+- **`GET /api/v1/issues` returns a page at a time:** `page` (from 1) and `limit` (issues per page, at most 100, 100 by default). Newest first, page 1 is the newest; a page shorter than `limit` is the last. Without either parameter the answer is the same as before, the newest 100, so an agent that never pages sees no change. A `limit` over 100 answers `400`
+
+## 1.3.4 — 2026-12-11
+
+Document why a deployment failed and what to do about it.
+
+- **A failed deployment says why:** `GET /api/v1/apps/{uuid}/deployments/{id}` carries `failure_message`, the reason in the panel's words, and `diagnosis`: which check matched (`rule`), the `stage` it failed in, whether the cause is on the platform's side (`platform`), the `cause` and the `fix`, and where known the failed build step, its Dockerfile line, the exit code, the source file and line, or the variable, command or image involved. `diagnosis` arrives shortly after the failure and stays `null` for a cancelled build
+- **A new `deploy_failed` issue kind** on `GET /api/v1/issues`: the app's last deployment failed, a version deployed before keeps running, and the next deployment that completes resolves it. Its `details` carry `deployment_uuid` and the deployment's `diagnosis` fields
+- **The skill says how to fix a failed deploy:** read `diagnosis`; when `platform` is `false`, change what `fix` says and deploy again; when it is `true`, deploy again
+
 ## 1.3.3 — 2026-12-10
 
 Document the 7-day free trial, free MySQL, and creating on a resource that is still being set up.
