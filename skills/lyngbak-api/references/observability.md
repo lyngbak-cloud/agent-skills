@@ -6,7 +6,7 @@ ones you already know.
 
 Read this before telling a customer you cannot see why something is failing.
 
-Every app on Lyngbak automatically gets metrics, logs, and pre-built Grafana dashboards — no setup. For **any** observability question (resource usage, request rates, restarts, errors, why a pod or cron run misbehaved), look here and in the Lyngbak monitoring docs first: the REST API deliberately does **not** expose runtime metrics or app logs.
+Every app on Lyngbak automatically gets metrics, logs, and pre-built Grafana dashboards — no setup. For **any** observability question (resource usage, request rates, restarts, errors, why a pod or cron run misbehaved), look here and in the Lyngbak monitoring docs first. The REST API answers the common questions: an app's, an add-on's and a service's log lines, and an app's CPU and memory per process (below). Everything else is in the Prometheus- and Loki-compatible APIs further down, which take an API token only.
 
 **Docs:** https://docs.lyngbak.com/monitoring/overview · `/metrics` · `/metrics-api` · `/logs`
 
@@ -22,13 +22,37 @@ When the platform stops an application, a worker, a database or another add-on, 
 
 A stopped worker or database is not started by a retry: a worker comes back with the next deploy, an application or a service is started again once the cause is fixed (more memory, room on its resource).
 
+## An app's own runtime logs (`GET /api/v1/apps/{uuid}/logs`)
+
+`apps:view`. The 24 hours of logs ending at `before` (an ISO 8601 timestamp, default now), oldest first, up to `limit` lines (1-500, default 100). Each entry is `{ at, level, message }` — `level` is always a guess, matching the line's text against a fixed pattern (`error`/`fatal`/`panic` → `error`, `warn(ing)` → `warn`, `debug` → `debug`, anything else → `info`); this never reads a level the app's own logging reported. When the log store cannot be reached, this returns `[]` rather than an error.
+
+## An add-on's or a service's logs
+
+- `GET /api/v1/apps/{uuid}/addons/{id}/logs` — `apps:view`.
+- `GET /api/v1/services/{id}/logs` — `services:view`.
+
+The same window, parameters and entries as an app's logs: the 24 hours ending at `before`, oldest first, up to `limit` lines (1-500, default 100), each `{ at, level, message }` with `level` guessed from the text, and `[]` when the log store cannot be reached. PostgreSQL, MySQL and Valkey only: a storage volume or shared storage service answers `422`, and a cron job's runs are read through the cron job (`GET /api/v1/apps/{uuid}/cronjobs/{id}/runs`). The lines come from every instance of the database or cache (each PostgreSQL instance of a cluster, for example). A read replica is an add-on, or a service, of its own: its lines are not in the primary's, so read them through the replica's id (`replicas` on the primary names them). A database that stopped also has an issue saying why (`GET /api/v1/issues`, above), with the last lines of its log.
+
+## An app's CPU and memory (`GET /api/v1/apps/{uuid}/metrics`)
+
+`apps:view`. The CPU and memory of the web and of each worker over `range`, to tell whether a process is short of either before changing its scaling (`PUT /api/v1/apps/{uuid}/scaling_profile`, or `PUT /api/v1/apps/{uuid}/workers/{name}` for one worker).
+
+- **`range`:** `15m`, `1h` (default), `6h`, `24h`, `7d` or `30d`, ending now. Anything else is `400`.
+- **Answer:** `{ range, step_seconds, processes: [...], deployments: [...] }`. `step_seconds` is the distance between points, chosen so a range has at most 121 of them and never under 30 seconds, the interval the platform measures at.
+- **Each process:** `name` (`web`, or the worker's name as `workers` on the app names it), `instances` running now (measured in the last minute, so a pod a rollout just ended is not counted), `cpu_limit_cores` and `memory_limit_mib` (the limits the cluster enforces now, summed across those instances; an instance using more memory than its share is stopped), and `points`, oldest first, each `{ at, cpu_cores, memory_mib }`: the highest value each instance reached in the step before `at` (a minute at least), summed across the process's instances, so a spike between two points still shows. A value is `null` where nothing was measured at that point; `instances` and the limits are `null` when no instance runs now.
+- Only processes measured in the range are listed, web first. Cron job runs are not included.
+- **`deployments`:** the app's deployments started in the range, oldest first, at most 20, each `{ uuid, state, started_at }`, so a change in usage can be laid against a deploy. A completed one starts serving some minutes after `started_at`, once its build and rollout finish.
+- **`503`** means the metrics store could not be reached. It never answers an empty list for that, so an empty `processes` means nothing ran in the range.
+
+Request rates, latency, restarts and a database's own series are not on this endpoint; query them through the Metrics API below.
+
 ## In Grafana (UI)
 
 Click **Monitoring** on an app's dashboard to open Grafana (automatic login — no credentials). Three pre-built dashboards ship with every app: **App Overview**, **Pod Details**, and **Logs**; custom dashboards can be built in Grafana.
 
 ## Metrics API (Prometheus-compatible)
 
-Base URL `https://metrics.lyngbak.com`. Auth: `Authorization: Bearer $LYNGBAK_API_TOKEN` — the **same Lyngbak API token** you already use for the REST API (see Authentication); there is no separate Grafana credential. Scope with the `X-Workspace-Id: <workspace-uuid>` header. Query language: **PromQL**. Subject to fair-use rate limits (`429` on throttle).
+Base URL `https://metrics.lyngbak.com`. Auth: `Authorization: Bearer $LYNGBAK_API_TOKEN` — the **same Lyngbak API token** you already use for the REST API (see Authentication); there is no separate Grafana credential. It accepts API tokens only: a connection through the Lyngbak MCP server reads logs and CPU and memory through the REST endpoints above. Scope with the `X-Workspace-Id: <workspace-uuid>` header. A workspace-scoped token reaches only its own workspace (another workspace's id is `403`) and needs `apps:view`, `resources:view` or `services:view`; a personal token needs one of those through your role, and gets `403` in a workspace whose administrators blocked it. Query language: **PromQL**. Subject to fair-use rate limits (`429` on throttle).
 
 - Instant query: `GET /prometheus/api/v1/query?query=<PromQL>[&time=<ts>]`
 - Range query: `GET /prometheus/api/v1/query_range?query=<PromQL>&start=<ts>&end=<ts>&step=<e.g. 60s>`

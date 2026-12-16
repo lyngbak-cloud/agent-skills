@@ -1,7 +1,7 @@
 # Lyngbak Agent Skills
 
 [![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.3.5-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.1-green.svg)](CHANGELOG.md)
 
 Agent skills for [Lyngbak](https://lyngbak.com) (formerly Miget) - the agentic infrastructure cloud, where developers and their coding agents deploy and manage applications, databases, and services.
 
@@ -17,26 +17,47 @@ npx skills add lyngbak-cloud/agent-skills
 
 ### Available skills
 
-- **lyngbak-api** (formerly `miget-api`) - Deploy and manage apps, databases, buckets, and services on Lyngbak. Covers authentication, resource provisioning, deployments, addons, domains, environment variables, and all API endpoints.
+- **lyngbak-api** (formerly `miget-api`) - Deploy and manage apps, databases, buckets, and services on Lyngbak. Covers authentication, resource provisioning, deployments, addons, domains, environment variables, and all API endpoints, over MCP, the CLI or the REST API.
 
-### Authentication
+### Connect your agent
 
-Before using the skill, set up your Lyngbak API token:
+The skill works with any of these. It uses the one you already have, and they share the same permissions and spend limits.
+
+**MCP**, for Claude, Cursor, VS Code and other MCP clients. Add the server and sign in when your client asks:
+
+```
+https://mcp.lyngbak.com
+```
+
+For ChatGPT and Codex:
+
+```bash
+codex mcp add lyngbak --url https://mcp.lyngbak.com/chatgpt
+```
+
+**CLI**, for agents that work in your terminal. Install [lyngbak](https://github.com/lyngbak-cloud/lyngbak-cli#install), then sign in through the browser:
+
+```bash
+brew install lyngbak-cloud/tap/lyngbak
+lyngbak login
+```
+
+**API token**, for scripts and CI:
 
 1. Sign in at [app.lyngbak.com](https://app.lyngbak.com)
-2. Go to **My Account > [API Tokens](https://app.lyngbak.com/my_account#api_tokens)**
-3. Create a new token (it starts with `lyngbak_live_`; a token created before the rename starts with `miget_live_` and keeps working)
+2. Go to **My Account > [Connections](https://app.lyngbak.com/my_account#connections)**
+3. Click **New API token** (a token starts with `lyngbak_live_`; one created before the rename starts with `miget_live_` and keeps working)
 4. Export it in your shell:
 
 ```bash
 export LYNGBAK_API_TOKEN="lyngbak_live_xxxxxxxxxxxxx"
 ```
 
-The agent will automatically detect the token from your environment. A token already stored as `MIGET_API_TOKEN` keeps working. For persistent setup, add the export to your `~/.zshrc` or `~/.bashrc`.
+The agent finds the token in your environment. A token already stored as `MIGET_API_TOKEN` keeps working. For persistent setup, add the export to your `~/.zshrc` or `~/.bashrc`.
 
 ### Usage
 
-Once installed, your AI coding assistant will automatically discover the skill and use it when working with Lyngbak. No additional configuration is needed.
+Once installed, your AI coding assistant will automatically discover the skill and use it when working with Lyngbak.
 
 ### Prompt examples
 

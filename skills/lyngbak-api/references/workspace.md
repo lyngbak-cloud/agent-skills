@@ -15,6 +15,7 @@ than forbidden.
 - [Workspace pool](#workspace-pool)
 - [Resources](#resources)
 - [Projects](#projects)
+- [Budgets and purchase approvals](#budgets-and-purchase-approvals)
 - [Endpoints](#endpoints)
 - [Permissions](#permissions--authorization)
 - [Users and SSH keys](#users)
@@ -177,11 +178,98 @@ reviews it by hand: the requester is emailed when it is approved — possibly at
 different value than asked — or declined with a reason. One request per limit waits
 at a time; a second is refused with `422`. Tell the user it is not immediate.
 
+## Budgets and purchase approvals
+
+A purchase that adds to the monthly bill — a new or grown resource, a new or
+resized workload on Usage Billing, more replicas of an app or worker on Usage
+Billing (an autoscaler at its maximum) or past its resource's plan, a backup
+restored into a new cluster on Usage Billing, or a VPN line — is held to a spend limit when it is made through an MCP connection, a
+workspace-scoped API token or a user token. An add-on that an app's `app.json`
+brings on a deploy you started, and the size its `formation` gives the web or a
+worker, is counted once the build reports it; it cannot
+be refused mid-build, so check the budget before deploying a new `app.json`.
+
+**Every limit is a monthly run rate, not a cycle's spend.** It counts what
+agents bought that still runs, each at its monthly price, and does not refresh
+when a billing cycle starts. Deleting or shrinking something, or scaling it
+down, gives its part back at once, whoever does it.
+The workspace's connection spend limit is shared by MCP clients, CLI logins,
+user tokens and workspace tokens. A workspace counts each of the first three
+toward it, or not, separately; one it does not count answers only to its
+person's member budget.
+
+| Level | Who sets it | Default |
+|---|---|---|
+| Connection spend limit (the workspace's) | a `workspace:billing` holder, in the dashboard only | `0`: every such purchase waits for approval until it is raised |
+| A member's budget, shared by all of one person's MCP clients, CLI logins and user tokens in the workspace | a `workspace:billing` holder, in the dashboard | none for a billing holder; `0` for anyone else where their connection counts toward the connection spend limit |
+| A connection's personal cap | the connecting person, in the dashboard | none |
+| A workspace API token's budget | a `workspace:billing` holder, in the dashboard | unlimited for a billing holder's new token, `0` for anyone else's |
+| Whether a workspace API token counts toward the connection spend limit | a `workspace:billing` holder, in the dashboard | on for a new token; off for tokens created before the setting existed |
+| Whether MCP clients, CLI logins and user tokens each count toward it | a `workspace:billing` holder, in the dashboard, one switch each | all on; a user token created before user tokens were limited never counts |
+
+A connection is held to whichever of its three levels leaves the least, a
+user token or CLI login to its person's member budget and, where the workspace
+counts it, the connection spend limit, and a workspace token to the smaller of its own
+budget and, when it counts toward it, the connection spend limit; `GET /api/v1/token/budget` names the level
+that binds (`workspace`, `member`, `personal` or `token`). No limit has a REST
+endpoint: the workspace limit, a member's budget, a connection's personal cap and
+a workspace token's budget are set in the dashboard only.
+
+**A purchase over the binding level answers `402` before anything runs, and
+buys nothing:**
+
+```json
+{
+  "type": "approval_required",
+  "error": "...",
+  "quote": {"amount_cents": 1000, "what": "Resource on plan pro-1c-2g"},
+  "budget": {"limit_cents": 500, "committed_cents": 500},
+  "approval_id": "{uuid}",
+  "approval_status": "pending",
+  "approval_url": "https://app.lyngbak.com/approvals/{uuid}",
+  "idempotency_key": "{key}"
+}
+```
+
+`type` is always `approval_required` on this `402`: a person has to approve
+the purchase, so it is never a request to pay and retry. `approval_id` is the
+uuid to read the decision with, and `approval_status` is where it stands now.
+`idempotency_key` is the key the approved purchase runs with: the one you
+sent, or, for a `POST` sent without one, a key minted for it. Send that key if
+you send the same request again, so an approved run and your retry cannot both
+buy it.
+
+`error` says which level refused it and who can raise it, then says a
+workspace billing holder has been asked to approve the purchase. **Do not
+retry the purchase itself.** Instead:
+
+1. Wait, then read the decision with `GET /api/v1/approvals/{uuid}`
+   (`approval_url` is that same link). A caller already holding five pending
+   approvals gets no new one — the `402` says so, `approval_url` is `null` and
+   there is no `approval_id`
+   — so wait for one of the five to be decided instead of asking again.
+2. Once `status` is `approved`, `result_status`, `result_body` and
+   `order_uuid` say how the approved purchase actually ran (follow an
+   `order_uuid` with `GET /api/v1/orders/{uuid}`); `rejected` or `expired` means
+   nothing was bought; `withdrawn` means the same purchase went through
+   another way before anyone decided.
+3. A `402` is never cached against an `Idempotency-Key` — sending the exact
+   same request again, with or without one, is priced and gated fresh each
+   time, and answers the same `402` again while the approval it names still
+   stands. Wait for the decision rather than retrying.
+4. Once a purchase is approved, sending the same request again answers `409`
+   naming that approval instead of buying a second time, even after the
+   limit has room. `result_status` stays empty for a few seconds after
+   approval while the purchase runs. An approved request that would no longer
+   add to the monthly bill when it runs is not run: `result_status` is `409`
+   and `result_body` says so; send it again yourself, with a new
+   `Idempotency-Key`, if it is still wanted.
+
 ## Endpoints
 
 ## Workspaces
 
-- `GET /api/v1/workspaces` - The workspaces the token can act in, sorted by name: `uuid`, `name`, `role` and `default` (see "Workspaces"). A workspace token gets only its own. `X-Workspace-Id` is ignored. No permission beyond being signed in
+- `GET /api/v1/workspaces` - The workspaces the token can act in, sorted by name: `uuid`, `name`, `role` and `default` (see "Workspaces"). A workspace token gets only its own, and a user token only the workspaces it was given. `X-Workspace-Id` is ignored. No permission beyond being signed in
 
 ## Workspace Billing
 
@@ -194,15 +282,23 @@ at a time; a second is refused with `422`. Tell the user it is not immediate.
 - `POST /api/v1/workspace/limits/increase_requests` - Ask for a limit to be raised (`limit`, `requested_value`, `reason`); returns the request with `status: "pending"`. Requires `workspace:billing`
 - `POST /api/v1/workspace/pay_per_use/start` - Start Usage Billing without creating anything — what a free-compute app's workers wait for. Answers the usage when it is already on Usage Billing or has just started it; a workspace with no subscription to add the minimum to gets `422` with a `checkout_url` a person completes. Refused with `422` while Usage Billing is off, a payment is overdue, or on an enterprise contract. Requires `workspace:billing`
 - `PUT /api/v1/workspace/pay_per_use` - Turn Usage Billing on or off (`enabled`). Requires `workspace:billing`. Turning it off while anything is on Usage Billing (an app with `within_resources: false` included), or on an enterprise contract, is refused with a `422`. Turning it off also turns off every preview environment config on Usage Billing, and each app's admins are told why
+- `GET /api/v1/token/budget` - How much more the calling MCP connection or token may add to the monthly bill, and its own ledger: `limit_cents`, `committed_cents`, `remaining_cents`, `level` (`workspace`, `member`, `personal` or `token` — the one that leaves the least) and `commitments` (the latest 100 entries, oldest first: a purchase positive, what a deletion, shrink or scale-down gave back negative; `amount_cents`, `kind`, `created_at`, `subject_type`, `subject_uuid`, `order_uuid`). A user token is described in the workspace it addresses, held to the connection spend limit only where that workspace counts user tokens, or CLI logins for a CLI login. A caller with no limit at the level that binds gets null `limit_cents`/`remaining_cents`. No permission gates it — it describes only the caller. `usage` is the workspace's Usage Billing this cycle, readable without `workspace:billing`: `spend_limit_cents` (null for no limit), `spent_cents`, `remaining_cents` (never below 0; null for no limit) and `cycle_end`; null when the workspace runs nothing on Usage Billing or is on an enterprise contract. The breakdown by workload stays behind `GET /api/v1/workspace/usage`
+
+## Approvals
+
+- `GET /api/v1/approvals` - The approvals this connection or token asked for, newest first, each shaped like `GET /api/v1/approvals/{uuid}`, under `approvals` with `pagination` (`page`, `limit`, `total`). `status` filters them (`pending` means waiting and not expired); `page` from 1, `limit` up to 100, default 20. A person signed in without a token gets an empty list
+- `GET /api/v1/approvals/{uuid}` - Read the decision on a purchase a `402` asked a workspace billing holder to approve: `kinds` (always `["purchase"]` today), `status` (`pending`, `approved`, `rejected`, `expired` or `withdrawn`), `amount_cents`, `description`, `expires_at`, `decided_at` once decided, and once approved `result_status`, `result_body` and `order_uuid` (follow it with `GET /api/v1/orders/{uuid}`), plus `result_note` if the approved purchase's outcome was never recorded. Answers only the connection or token that made the purchase; everyone else, a person signed in included, gets `404`. See "Budgets and purchase approvals"
 
 ## Resources
 
 - `GET /api/v1/resources` - List all resources
-- `POST /api/v1/resources` - Create new resource
+- `POST /api/v1/resources` - Create new resource. A resource created at once is answered with its own fields and the `order_uuid` that bought it (`GET /api/v1/orders/{order_uuid}` says what it was charged). A paid plan may answer with `checkout_url` and `order_uuid` (complete the checkout, then poll `GET /api/v1/orders/{order_uuid}`), or, while payment is still being confirmed, with `order_uuid` (also `order_id`, kept for compatibility — use `order_uuid`) and a message saying so — poll the same way
 - `GET /api/v1/resources/{uuid}` - Get resource details, its `cron_minutes` included (see "Cron minutes" below). Returns `region_code`, the value `POST /resources` takes, and `component_quantities`, the components grouped by `code_name` as `[{"code_name": "1gb-ram", "quantity": 2}]`, the shape `POST` and `PUT /resources` accept as `components` (`[]` when the resource has none). The `components` list renders identical units once, so it does not carry counts: send back `component_quantities`, not `components`
-- `PUT /api/v1/resources/{uuid}` - Update resource (change plan, add components). An update is priced at today's prices. **A plan or component code ending in `_archived_<date>`** is one retired by a price change: the resources that have it keep it and pay its old price, but it cannot be bought again — sending it here or to `POST /api/v1/resources` is refused with `422`, and for a plan the message names the code of the same size at today's price when there is one. To move such a resource to today's prices, send that code (and component codes from `GET /api/v1/components`); nothing moves it on its own.
+- `PUT /api/v1/resources/{uuid}` - Update resource (change plan, add components). An update is priced at today's prices. **A plan or component code ending in `_archived_<date>`** is one retired by a price change: the resources that have it keep it and pay its old price, but it cannot be bought again — sending it here or to `POST /api/v1/resources` is refused with `422`, and for a plan the message names the code of the same size at today's price when there is one. To move such a resource to today's prices, send that code (and component codes from `GET /api/v1/components`); nothing moves it on its own. Answers with `checkout_url`/`order_uuid` or `order_uuid` alone the same way `POST /api/v1/resources` does
 - `PATCH /api/v1/resources/{uuid}/labels` - Update resource labels
 - `DELETE /api/v1/resources/{uuid}` - Delete the resource and everything on it — applications, services, buckets, stacks — permanently. Takes that resource off the bill; **does not cancel the subscription**, which continues for the workspace plan and any other resources. There is no endpoint that cancels a subscription; see "Stopping the bill"
+- `GET /api/v1/orders` - The orders the caller's own person placed in this workspace, newest first, each shaped like `GET /api/v1/orders/{uuid}`, under `orders` with `pagination`; `page` from 1, `limit` up to 100, default 20. Through a connection or token that is everything its person bought here, by any client. Other members' orders are never listed
+- `GET /api/v1/orders/{uuid}` - Follow up on an order a resource purchase or update raised: `status` (`pending`, `paid`, `refunded`, `partially_refunded`, `payment_failed`, `payment_retried`, `trial`, `refused`, `superseded` or `void` — see the endpoint's own description for what each means), `price_in_cents` (what was charged for a resource order; the new monthly total rather than the charge itself for one on the workspace's whole plan), `name`, `created_at`, and `checkout_url` while the order is `pending` and has a checkout. 404 for an order of another workspace. **Not gated by a resources permission**: answers only the order's own buyer, or a caller holding `workspace:billing` — everyone else gets `403`. A workspace-scoped token or an MCP connection never holds `workspace:billing`, so through either of those a caller reads only orders its own person placed
 
 ### Cron minutes
 
@@ -286,7 +382,7 @@ Shared across every app in the project that has project secret files enabled. Sa
 
 - `GET /api/v1/plans` - List available plans. Each plan returns `code_name` (the opaque identifier you pass to `POST /api/v1/resources`), `plan_type` (`dev` for development/hobby, `pro` for production), `ram_size` and `disk_size` in **bytes**, `cpu_size` as a fractional core count, and `unit_price` in **cents**. Only plans on sale are listed; a resource's own `plan` (in `GET /api/v1/resources`) may be one archived with a price change, with a code ending in `_archived_<date>` and the `unit_price` it still pays. Sizing note: `ram_size: 268435456` is 256 MiB, not 256 MB — compare it against `quota.ram_size` on apps, which uses the same unit.
 - `GET /api/v1/regions` - List available regions. Current regions: `eu-east-1` (Warsaw), `us-east-1` (Vint Hill)
-- `GET /api/v1/components` - List available resource components (extra_ram, extra_cpu, extra_disk), only those on sale
+- `GET /api/v1/components` - List available resource components (extra_ram, extra_cpu, extra_disk), only those on sale. Each carries `description` and what one unit adds: `cpu_size` in cores, `ram_size` and `disk_size` in bytes
 
 ## Users
 
@@ -303,24 +399,32 @@ Shared across every app in the project that has project secret files enabled. Sa
 
 ## Authentication
 
-- `POST /api/v1/auth/sign_in` - Authenticate with email/password
-- `POST /api/v1/auth/refresh_token` - Refresh access token
+There is no password login over the API. Send an API token as `Authorization: Bearer`; a person gets one from the account page or by signing the CLI in with `lyngbak login`.
 
 ## Create Resource (`POST /api/v1/resources`)
 
 **Required fields:**
-- `plan_code_name` (string) - Plan identifier. **Do not guess it** — call `GET /api/v1/plans` and use a `code_name` from the response verbatim. Standard plans are named by their CPU class, CPU and RAM — `free`, `hobby-1c-1g` … `hobby-8c-16g`, `pro-1c-2g` … `pro-48c-96g`, each also a size on Usage Billing — and custom plans have names of their own; none is a friendly word like `"starter"` or `"professional"`. The names standard plans had before (e.g. `miget_hobby_1`, `miget_pro_1`) are still accepted, except `miget_hobby_2`, which was retired with no successor. A wrong value returns a generic 422.
+- `plan_code_name` (string) - Plan identifier. **Do not guess it** — call `GET /api/v1/plans` and use a `code_name` from the response verbatim. Standard plans are named by their CPU class, CPU and RAM — `free`, `hobby-1c-1g` … `hobby-8c-16g`, `pro-1c-2g` … `pro-48c-96g`, each also a size on Usage Billing — and custom plans have names of their own; none is a friendly word like `"starter"` or `"professional"`. The names standard plans had before (e.g. `miget_hobby_1`, `miget_pro_1`) are still accepted, except `miget_hobby_2`, which was retired with no successor.
 - `region_code` (string) - Deployment region code. Available: `eu-east-1` (Warsaw), `us-east-1` (Vint Hill)
 
 **Optional:**
 - `plan_type` (string) - Ignored. The plan is resolved from `plan_code_name` alone; this field is accepted only for backward compatibility. Read `plan_type` off the plan object instead to tell `dev` and `pro` plans apart.
-- `components` (array) - Additional resource components (extra RAM, CPU, disk)
+- `components` (array) - Additional resource components (extra RAM, CPU, disk). Each entry needs `code_name` (an add-on from `GET /api/v1/components`) and `quantity`, an integer of `0` or more
 
 **Ask only what you cannot derive:**
 - "What plan type? (dev for development, pro for production)"
 - "What plan code name? (e.g., free, starter, professional)"
 - "Which region? (eu-east-1, us-east-1)"
 - "Do you want to add any extra components? (RAM, CPU, disk)"
+
+**Refusals worth knowing before you retry blindly** (the same on `PUT /api/v1/resources/{uuid}`, except where noted):
+- `plan_code_name` missing entirely on `POST` is `400 plan_code_name is missing`.
+- `plan_code_name` nobody offers you — an unknown code, or a custom plan assigned to a different workspace, never listed by `GET /api/v1/plans` for you — is `422 Plan not found` on `POST`, and `404 Plan not found` on `PUT` when one was named. Leaving `plan_code_name` out of a `PUT` entirely also answers `422 Plan not found`: **a `PUT` always needs a `plan_code_name`**, even just the resource's current one, to change only its components.
+- a component's `quantity` below `0` is `400 components[i][quantity] does not have a valid value`, and buys nothing.
+- `PUT` on a resource with no subscription (one made outside an order) answers `422` and changes neither its plan nor its components; it has to be put on a subscription first — tell the user to contact support.
+- either endpoint can answer `402` instead of buying, when the purchase is over the caller's spend budget — see "Budgets and purchase approvals".
+
+**After a paid plan:** the response may carry `checkout_url` and `order_uuid` (send the user to the checkout, then poll `GET /api/v1/orders/{order_uuid}` for `status`), or `order_uuid` (also `order_id`, kept for compatibility — use `order_uuid`) with a message that payment is still being confirmed (poll the same endpoint). `PUT /api/v1/resources/{uuid}` answers the same way on an update.
 
 ## Create Project (`POST /api/v1/projects`)
 
@@ -359,10 +463,10 @@ Lyngbak uses **role-based access control (RBAC)** within workspaces.
 - `network:view` - View private networks, their subnets and their attachments
 - `network:operate` - Subnets, attachments, peer routes, WireGuard devices, and renaming a VPC
 - `network:manage` - Create and delete private networks, VPN gateways and site-to-site tunnels
-- `workspace:general` - Manage general workspace settings, API tokens and webhooks
+- `workspace:general` - Manage general workspace settings and API tokens
 - `workspace:security` - Manage workspace security settings
 - `workspace:credentials` - Manage git and registry credentials
-- `workspace:integrations` - Manage workspace integrations
+- `workspace:integrations` - Manage workspace integrations and webhooks
 - `workspace:billing` - Manage the plan, billing, invoices and orders
 - `workspace:members` - Manage workspace members
 - `workspace:roles` - Manage workspace roles
