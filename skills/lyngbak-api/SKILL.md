@@ -1,7 +1,7 @@
 ---
 name: lyngbak-api
-description: Deploy and manage apps, databases, buckets, private networks and services on Lyngbak (formerly Miget), the agentic infrastructure cloud. Covers authentication, resource provisioning, deployments, add-ons, domains, environment variables, VPCs and VPN, and every API endpoint. Use this skill whenever the user mentions Lyngbak or Miget, deploying an app to Lyngbak, a miget/resource, or asks to ship, host, scale or debug an application on Lyngbak — including when they only describe the goal ("get this Rails app online", "give my database a private address") without naming Lyngbak.
-version: 1.3.5
+description: Deploy and manage apps, databases, buckets, private networks and services on Lyngbak (formerly Miget), the agentic infrastructure cloud. Covers authentication, resource provisioning, deployments, add-ons, domains, environment variables, VPCs and VPN, and every API endpoint, through the Lyngbak MCP server, the lyngbak CLI or the REST API. Use this skill whenever the user mentions Lyngbak or Miget, deploying an app to Lyngbak, a miget/resource, or asks to ship, host, scale or debug an application on Lyngbak — including when they only describe the goal ("get this Rails app online", "give my database a private address") without naming Lyngbak.
+version: 1.5.1
 ---
 
 # Lyngbak API - Guide for AI Agents
@@ -26,7 +26,7 @@ These are the platform's fixed rules. Most failed first deployments trace back t
 | **No implicit release phase** | Nothing runs between the build finishing and the new replicas starting. Database migrations belong in `pre_deploy_command` (`public_git` and `github` only), or they run on every replica boot. |
 | **Extra ports are private, and TCP/UDP only** | Additional ports default to private — pass `public: true` at creation or `PATCH .../expose_publicly` afterwards. They carry TCP/UDP, not HTTP. Port management is unavailable on the free plan (403). |
 | **App-to-app traffic is off by default** | `allow_connections` is `false` until set on the **destination** app (`PUT /api/v1/apps/{uuid}/security`). Until then it is not reachable at its `internal_url` from other apps on the same resource. |
-| **Runtime logs and metrics are not on the REST API** | The REST API serves build/deploy logs and cron run logs only. Application logs and metrics come from the Loki/Prometheus APIs at `metrics.lyngbak.com`, using the *same* API token (`lyngbak_live_`, or `miget_live_` for one created before the rename) and an `X-Workspace-Id` header — there is no separate Grafana credential. |
+| **Logs and CPU/memory are on the REST API** | `GET /api/v1/apps/{uuid}/logs`, `GET /api/v1/apps/{uuid}/addons/{id}/logs` and `GET /api/v1/services/{id}/logs` return runtime log lines — the 24 hours ending at `before` (default now), oldest first, up to `limit` (max 500). `GET /api/v1/apps/{uuid}/metrics` returns the CPU and memory of the web and each worker over a `range`, with the limits the cluster enforces: read it before scaling. Anything else (request rates, latency, restarts, database series, live tail) comes from the Loki/Prometheus APIs at `metrics.lyngbak.com`, with the *same* API token (`lyngbak_live_`, or `miget_live_` for one created before the rename) and an `X-Workspace-Id` header. See `references/observability.md`. |
 | **A workload runs on a resource or on Usage Billing** | Every app, service, bucket and stack is created either on a resource (`resource_id`) or on Usage Billing, with `billing: "pay_per_use"` and a `region_code` (plus a `size` code from `GET /api/v1/workspace/pay_per_use/sizes`, e.g. `hobby-1c-2g`, where there is CPU — never `cpu_size`/`ram_size`, which are refused there). The choice is permanent. The first workload on Usage Billing starts a $5 monthly minimum unless the subscription already pays for something else, and a workspace without a subscription gets a `422` carrying a `checkout_url` a person has to complete before it can be created. Not offered on an enterprise contract. See `references/workspace.md`. |
 | **Basic Auth credentials are never returned** | The app response tells you whether Basic Auth is on, never what the credentials are. Do not try to read them back. |
 | **`quota` is in bytes** | `quota.ram_size` is bytes (`134217728` = 128 MiB), `quota.cpu_size` is a fractional core count. There are no top-level `ram_size`/`cpu_size` fields on the response. |
@@ -38,6 +38,8 @@ These are the platform's fixed rules. Most failed first deployments trace back t
 | **Billing is not on the API — and deleting is not cancelling** | There is no endpoint that cancels a subscription, changes a plan's payment, suspends or deletes a workspace. Those are dashboard-only, on purpose. The trap is `DELETE /api/v1/resources/{uuid}`: it destroys the resource and everything on it, but the **subscription keeps charging** for the workspace plan and any other resource. Deleting things over the API never stops a bill. Send the user to the dashboard — see "Stopping the bill" in `references/workspace.md`. |
 | **Limits are readable before they refuse** | Replicas per process, mounts per shared storage, databases and buckets per workspace, the usage charge threshold and the largest single workload on Usage Billing are workspace limits: `GET /api/v1/workspace/limits` lists each with what is in use, so read it before scaling or mounting rather than learning a limit from a `422`. Raising one is a request Lyngbak reviews by hand, not an instant change — see "Limits" in `references/workspace.md`. |
 | **A compose file means a Stack** | A repository with `docker-compose.yml` is a Stack, not an App, and uses an entirely different set of endpoints. Do not try to force it into a single app. |
+| **A retried POST can carry an Idempotency-Key** | Any `POST` request may send an `Idempotency-Key` header (any string you generate, up to 255 characters — a longer one answers `400` before anything runs; kept 24 hours per caller). Retrying the exact same method, path, `X-Workspace-Id` and body with the same key replays the first answer and creates nothing new; reusing the key with a different body, or against a different workspace, answers `422`; a key still in flight answers `409` — unless no answer arrived for more than 5 minutes, in which case the next request with that key takes it over and runs rather than waiting forever on a request that may never finish. It is ignored on every other HTTP method. **A replay returns the stored first answer, not a fresh look at the world** — if that first answer was a `422` carrying a `checkout_url` for a pending Usage Billing charge, replaying the same key after the person finishes that checkout still returns the old `422`; send a new key once the checkout is done. A `402` over a spend budget is never cached this way — a retry with the same key is priced and gated fresh, not replayed. Useful whenever a call might be retried after a timeout — creating an app, an add-on, or an environment variable. |
+| **A purchase through an MCP connection or an API token can be refused for budget, not just for money** | Creating or growing a paid resource, a workload on Usage Billing, or a VPN line through one of those callers answers `402` when it would pass a spend limit, and buys nothing. Don't retry it: the error names `GET /api/v1/approvals/{uuid}`, which a workspace billing holder must decide first — read the decision there instead of resending the purchase. A user token, `lyngbak login` included, answers to the limits of each workspace it was given; only one created before tokens were given workspaces is never limited this way. See `references/workspace.md`. |
 
 ---
 
@@ -67,9 +69,21 @@ This replaces asking for region, plan, deployment method, addon type, RAM and CP
 
 ### Session Setup
 
-Do these once, before your first API call.
+Do these once, before your first call.
 
-**1. Find the API token.** All API calls require authentication. The token is a secret — your job is to get it into the environment, not to see it. Never ask the user to paste a token or a password into the conversation, and never put a token value on a command line you run: both end up in your transcript, and the second also lands in the user's shell history.
+**1. Pick how you connect.** Three ways reach the same platform, under the same permissions and spend limits. Use the first one that is already set up, and do not set up a second one next to it:
+
+| Already there | Use it | Read |
+|---|---|---|
+| Lyngbak MCP tools in your own tool list (`list_workspaces`, `create_app`, `search_operations`) | Call the tools. There is no token to find: skip step 2 | "Connecting through MCP" below |
+| The `lyngbak` command, signed in (`lyngbak whoami` exits 0) | Run its commands, with `-o json` where you read the output. Skip step 2 | `references/cli.md` |
+| `LYNGBAK_API_TOKEN` in the environment | Call the REST API as this skill writes it | Step 2 below |
+
+When nothing is set up, offer one and say why: the CLI when you run in a terminal on the user's machine, next to the project (the user signs in through the browser, so there is no token to create or store), MCP when you are a chat client or have no shell, and an API token for a script, CI, or a machine where the other two are not possible.
+
+The rest of this skill is written as REST calls, and its rules hold for all three. An MCP tool takes the same fields as the endpoint behind it; the CLI has a command for most of them.
+
+**2. Find the API token,** when you call the REST API directly. Every REST call requires authentication. The token is a secret — your job is to get it into the environment, not to see it. Never ask the user to paste a token or a password into the conversation, and never put a token value on a command line you run: both end up in your transcript, and the second also lands in the user's shell history.
 
    **Step 1: Check environment variables.**
    Check whether `LYNGBAK_API_TOKEN` is set without printing it. A user who stored the token before the rename has it in `MIGET_API_TOKEN`, which works the same:
@@ -89,14 +103,14 @@ Do these once, before your first API call.
 
    - **"I have an API token"** - go straight to Step 3.
    - **"I have an account but no token"** - guide them to generate one:
-     1. Go to **https://app.lyngbak.com/my_account#api_tokens**
-     2. Click **"Create new token"**
+     1. Go to **https://app.lyngbak.com/my_account#connections**
+     2. Click **"New API token"**
      3. Give it a name (e.g., `cli-agent`)
      4. Copy the token (it starts with `lyngbak_live_`; one created before the rename starts with `miget_live_` and works the same), then go to Step 3.
    - **"I don't have an account"** - direct them to sign up first:
      1. Go to **https://app.lyngbak.com/users/sign_up**
      2. Create an account and verify email
-     3. Once signed in, generate an API token at **https://app.lyngbak.com/my_account#api_tokens**, then go to Step 3.
+     3. Once signed in, generate an API token at **https://app.lyngbak.com/my_account#connections**, then go to Step 3.
 
    **Step 3: The user stores the token themselves.**
    Give them the snippet for their shell and ask them to run it in their own terminal. It prompts for the token without echoing it, appends it to their shell config, and exports it into the current session — so the value never passes through you.
@@ -120,15 +134,15 @@ Do these once, before your first API call.
 
    **Step 4: Do not proceed without a token.** Attempting API calls without authentication wastes time and confuses the user with 401 errors.
 
-   If the user pastes a token into the conversation anyway, tell them it is now in the transcript, use it for this session if they want to continue, and recommend they rotate it at **https://app.lyngbak.com/my_account#api_tokens** afterwards.
+   If the user pastes a token into the conversation anyway, tell them it is now in the transcript, use it for this session if they want to continue, and recommend they rotate it at **https://app.lyngbak.com/my_account#connections** afterwards.
 
-**2. Confirm this skill is current.** This API changes often, and a stale copy will describe fields that no longer match it. Once per session, alongside finding the token, fetch the latest published release and read its `tag_name`:
+**3. Confirm this skill is current.** This API changes often, and a stale copy will describe fields that no longer match it. Once per session, alongside finding the token, fetch the latest published release and read its `tag_name`:
 
    ```bash
    curl -s https://api.github.com/repos/lyngbak-cloud/agent-skills/releases/latest
    ```
 
-   Compare it with the `version` in this file's frontmatter. **Only if the published version is newer than yours**, tell the user once and walk them through the update. First refresh everything the CLI manages:
+   Compare it with the `version` in this file's frontmatter. **Only if the published version is newer than yours**, tell the user once and walk them through the update. First refresh everything the `skills` CLI manages:
 
    ```bash
    npx skills update
@@ -146,7 +160,7 @@ Do these once, before your first API call.
 
    If the version matches, say nothing. Never let this check block or delay the user's actual request: if it fails for any reason (offline, rate-limited, unexpected response), skip it silently and carry on.
 
-**3. Know which workspace you are in.** Lyngbak uses workspace-based multi-tenancy. Include the `X-Workspace-Id` header when the user works with multiple workspaces. If omitted, a user token acts on the workspace it is pinned to: the one the user was in when the token was created (a token older than that is pinned on its first request without the header). Switching workspace in the dashboard does not move it. If the user has since lost access to that workspace, every request without the header answers **403** asking for `X-Workspace-Id`; send the header rather than retrying.
+**4. Know which workspace you are in.** Lyngbak uses workspace-based multi-tenancy. Include the `X-Workspace-Id` header when the user works with multiple workspaces. If omitted, a user token acts on the workspace it is pinned to: the one the user was in when the token was created (a token older than that is pinned on its first request without the header). Switching workspace in the dashboard does not move it. If the user has since lost access to that workspace, every request without the header answers **403** asking for `X-Workspace-Id`; send the header rather than retrying. A workspace's administrators can also block one user token in their workspace only: requests to that workspace then answer **403** saying the token is blocked there, while the user's other workspaces keep working. Do not retry; tell the user, who can ask those administrators to unblock it. Administrators can likewise turn off, for their workspace, MCP clients, the CLI, members' user tokens, or workspace tokens, each on its own, or block one person from one of those; the **403** says which. They can also let any of them work without buying: then everything works except a purchase (a resource, a workload paid per use or its add-ons, a VPN), which answers **403** saying so and buys nothing. Do not retry it or look for another way to buy it; tell the user, who can buy it in the dashboard. The user's other workspaces keep working, and nothing is deleted, so the same token works there again once the administrators undo it.
 
 ### Reading the Project
 
@@ -299,17 +313,17 @@ A deployment reaching `completed` means the image built and the pods started. It
 
 1. Poll `GET /api/v1/apps/{uuid}/deployments/{id}` until the status settles.
 2. Request the app's URL.
-3. If that fails, pull build logs from `GET /api/v1/apps/{uuid}/deployments/{id}/logs`, and runtime logs from the Loki API (see `references/observability.md` — runtime logs are not on the REST API). If the app, a worker or its database was stopped, `GET /api/v1/issues?app_id={uuid}` says why.
+3. If that fails, pull build logs from `GET /api/v1/apps/{uuid}/deployments/{id}/logs` and runtime logs from `GET /api/v1/apps/{uuid}/logs`, or a database's from its add-on or service `/logs` (see `references/observability.md`). If the app, a worker or its database was stopped, `GET /api/v1/issues?app_id={uuid}` says why.
 4. Work the table below.
 5. Fix and redeploy, or tell the user precisely what is wrong. Never report a deployment as successful without having checked the URL.
 
-**A failed deployment tells you nothing by itself.** `GET /api/v1/apps/{uuid}/deployments/{id}` returns `state: "failed"` and no reason — there is no error field, no failing phase, no exit code. The log body is the only source of truth, and the platform will not summarize it for you.
+**A failed deployment says why.** `GET /api/v1/apps/{uuid}/deployments/{id}` returns `failure_message` as soon as it fails, and shortly after that `diagnosis`: the `cause`, the `fix`, and `platform`, which is `true` when the cause is on the platform's side and deploying again is the fix. See "When a deployment fails" in `references/apps.md`.
 
-So when a deployment fails, **fetch the logs and read them yourself** before you say anything beyond "it failed". Tell the user you are doing it and then do it — "The deployment failed. Let me pull the build logs and find out why." — rather than reporting the bare status and waiting, or pasting a log dump for them to read. What the user wants back is the cause and the fix, in a sentence or two, with the relevant few lines quoted. They asked you to deploy the app; diagnosing why it did not deploy is part of that job, not a follow-up request.
+So when a deployment fails, **read both, and the build log when they are not enough** (`rule: "unrecognised"`, or a cause you cannot place in the code), before you say anything beyond "it failed". Do it rather than reporting the bare status and waiting, or pasting a log dump for the user to read. What the user wants back is the cause and the fix, in a sentence or two, with the relevant few lines quoted. They asked you to deploy the app; finding out why it did not deploy is part of that job, not a follow-up request.
 
 Two things about the log body worth knowing before you read it:
 - **Logs 404 while the deployment is still running.** They are uploaded once the run ends, and `logs_stored_at` on the deployment turns non-null at that moment. Read the 404 body before giving up: *"Logs are not available yet"* means finish polling step 1 and retry, while *"Logs not found in storage"* means they aged out under the plan's retention window and are not coming back.
-- **It is one blob covering every phase.** Build output first, then `-----> Release`. A failure in the release phase is still labelled a build failure (see the table), so read to the end before concluding anything.
+- **The end says how it went.** The build output comes first, then a `--- Release and rollout ---` section: the new image is serving, or why it is not, with the release job's last output when the release failed. Read it before concluding that the build itself failed.
 
 | Symptom | Probe | Likely cause | Fix |
 |---------|-------|--------------|-----|
@@ -319,7 +333,7 @@ Two things about the log body worth knowing before you read it:
 | Pod restarts repeatedly | Metrics show memory at the quota ceiling | Out of memory | Raise `ram_size` on the app, or reduce the app's footprint |
 | Build fails early | Build logs show a missing command or failed install | Build image lacks the tool, or the wrong builder | Check the builder, `build_command`, and `project_path` for monorepos |
 | Build fails with a missing module the app depends on | Build logs show the build step, not the install step, failing | `NODE_ENV=production` is set before `build_command`, so `npm ci` skipped `devDependencies` | Use `npm ci --include=dev && …` |
-| Deployment reads `Build failed: Release job failed` | The build log ends with `Built in …s` and an image push, then a `-----> Release` section | The **build succeeded**; `pre_deploy_command` failed | Read the release output at the **bottom** of the same log body — not the build section |
+| Deployment reads `Build failed: Release job failed` | The build output ends with `Built in …s` and an image push, and the `--- Release and rollout ---` section says the release failed | The **build succeeded**; `pre_deploy_command` failed | Read the release output at the **bottom** of the same log body, not the build section |
 | App reachable, but cannot reach another app | Target app's `allow_connections` is `false` | Internal traffic is off by default | Enable `allow_connections` on the target app |
 | A non-HTTP port refuses connections from outside | `GET /api/v1/apps/{uuid}/ports` shows it as private | Extra ports are private by default | Expose it publicly — see the ports endpoints |
 
@@ -356,14 +370,175 @@ Two more things worth knowing before you build a wait loop on this field:
 - **Stacks are different.** `GET /api/v1/stacks/{uuid}` returns a *normalised* state — `pending`, `validating`, `publishing`, `building`, `deploying`, `running`, `degraded`, `failed`, `stopped` — computed across the stack's items. Kubernetes vocabulary does not leak through there, so a stack really does settle on `running`.
 - **On a *deployment*, `running` means the opposite.** A deployment's `state` is its own small enum — `pending`, `running`, `completed`, `failed`, `cancelling`, `cancelled` — where `running` means *still building* and `completed` is the terminal success. Don't carry the app's reading of the word across to it.
 
+## Connecting through MCP
+
+If you are a conversational AI client that speaks the Model Context Protocol —
+Claude (web, desktop, Code), Cursor, Windsurf or VS Code — skip the API
+token below and connect directly to:
+
+```
+https://mcp.lyngbak.com
+```
+
+This is one remote MCP endpoint, reached over OAuth 2.1. There is nothing to
+install: point your client at the URL above and it is guided through sign-in on
+its own.
+
+**ChatGPT connects to its own address:**
+
+```
+https://mcp.lyngbak.com/chatgpt
+```
+
+ChatGPT on the web takes that address. One command adds it to the ChatGPT
+desktop app, the Codex CLI and the Codex IDE extension, which share their
+configuration:
+
+```bash
+codex mcp add lyngbak --url https://mcp.lyngbak.com/chatgpt
+```
+
+It is the same server, with the same sign-in, consent screen, permissions and
+tools, except that it carries no prices, no payment links and no payment
+tools:
+
+- there is no `list_plans`, `list_usage_sizes`, `list_orders`, `get_order`,
+  `create_resource`, `update_resource`, `get_budget`, `list_approvals`,
+  `get_approval` or `search_docs` tool, so a resource is bought in the
+  dashboard;
+- tool descriptions leave out what concerns prices, costs or checkout, and the
+  `size` argument names its size codes instead of the size list;
+- results leave out price fields such as `unit_price`, `price`, `amount` and
+  any field ending in `_in_cents`;
+- a call that runs into a payment step (a `402`, or an error carrying a
+  `checkout_url`) answers only that the step has to be finished in the Lyngbak
+  dashboard.
+
+Other errors and results may still say that a payment step is needed, without
+a price or a link. A token issued for one address is refused at the other; to
+use the other one, connect again there.
+
+**Sign-in and consent.** Your client opens an OAuth authorization flow; the
+person signs in to Lyngbak (or is already signed in) and reaches a consent
+screen, scoped `mcp`, where they choose:
+
+- **One or more workspaces** they belong to, with their current workspace
+  preselected. One connection can reach several workspaces at once.
+- **A preset, or a custom set of permissions** — Read-only, Deploy, Full
+  access, or Custom (an exact list of permissions) — for the whole connection.
+  Workspace administration (members, roles, billing, integrations) is never
+  offered and never reachable through this connection.
+- **Projects**, per workspace — every project the person can already see by
+  default, or a narrower list.
+
+The consent screen is shown every time a new client connects; there is no way
+to skip it for an AI client. What the connection can do is re-checked on every
+call against the person's own role in the workspace at that moment, not fixed
+once at consent time — if their role changes later, the connection's reach
+changes with it on the very next call.
+
+**Registration.** A client with Client ID Metadata Document (CIMD) support
+registers itself from its own metadata URL with no extra step. A client without
+CIMD support (Cursor, at the time of writing) registers through
+`POST https://app.lyngbak.com/oauth/register` (RFC 7591 Dynamic Client
+Registration). Either way, PKCE (S256) is required.
+
+**One connection, several workspaces.** Because one connection can reach more
+than one workspace, every tool takes an optional `workspace` argument (a
+workspace UUID):
+
+- when the connection reaches only one workspace, `workspace` can be omitted
+  and that one is used automatically;
+- when it reaches several, omitting `workspace` answers with the list of
+  workspaces it can reach instead of running the tool — call `list_workspaces`
+  first, or pass the UUID directly, to pick one.
+
+`list_workspaces` takes no arguments and returns every workspace the
+connection currently reaches, with its name, UUID, preset (or `"Custom"` for a
+custom set of permissions), the actual list of permissions either way, and the
+projects it is limited to (or that it reaches every project in that
+workspace).
+
+**Retrying a write safely.** Every tool backed by a non-`GET` API operation
+takes an optional `idempotency_key` argument, which becomes the REST API's own
+`Idempotency-Key` header (see "A retried POST can carry an Idempotency-Key"
+above). It only has an effect on the eight tools backed by a `POST` operation —
+`create_app`, `deploy_app`, `deploy_app_source`, `create_env_var`,
+`add_domain`, `create_addon`, `rollback_deployment` and `create_resource` —
+where repeating the same call
+with the same key replays the first answer instead of running again (a `402`
+over a spend budget is the one answer this never replays — see "A purchase
+can be refused for budget" above); it is accepted but has no effect on the
+five tools backed by `PUT`/`PATCH` (`update_app`, `update_scaling`,
+`update_env_var`, `set_app_state`, `update_resource`). Pass a value you
+generate whenever a call might time out and get retried.
+
+**Buying through MCP: quote, show it, then buy.** `create_resource` and
+`update_resource` never buy on their first call. Without `expected_price_cents`
+they answer a quote (`quote.what`, `quote.monthly_price_cents`,
+`quote.budget_cents`, a `note` when the purchase is paid another way) and buy
+nothing. Show the person the quote, and once they agree, call the same tool
+again with the same arguments, `expected_price_cents` equal to
+`monthly_price_cents` and, for `create_resource`, the quote's
+`idempotency_key`. A client that supports MCP Apps shows a `create_resource`
+quote as a card with a Buy button for 30 minutes after `quoted_at`; it makes
+that same call with the same key, so if the person already pressed it, your
+call replays their purchase instead of buying a second one. Confirm the quote
+you showed: quoting again mints a new key, and a purchase under the new key is
+a second purchase if the person also pressed Buy on the first card. To quote
+again, pass the first quote's `idempotency_key` with the quoting call; the new
+quote keeps it. An `update_resource` quote has no key and no Buy: the person
+confirms it in the chat. Over a spending limit the purchase answers `402` with
+`type: "approval_required"`, an `approval_id` and an `approval_url` for a
+workspace billing holder; read the decision with `get_approval`. A workspace
+can also let MCP clients work without buying: then a purchase answers `403`
+saying so, and only a person in the dashboard can buy it.
+
+**Deploying, waiting and reading back.** `deploy_app_source` deploys files you
+hold, with no git repository: send every file of the app, at most 10 MB in all.
+`wait_for` waits up to 30 seconds for a deployment, an approval or an order to
+settle and says in `settled` whether it did; call it again while it did not.
+`get_app_logs`, `get_addon_logs`, `get_service_logs` and `get_app_metrics` show
+what runs, `list_issues` what stopped and why, and `get_budget` how much more
+the connection may add to the monthly bill. Variable values, passwords,
+connection URLs and access keys come back masked; `include_values` on
+`list_env_vars` and `include_secrets` on the tools that have it return them, to
+a connection holding the area's manage permission. Ask for them only when the
+person needs the value.
+
+**Everything else: search, describe, run.** The named tools cover apps, their
+deployments, variables, domains and add-ons, and buying a resource. Every
+other operation (VPCs and VPN, buckets, stacks, cron jobs, static sites,
+projects, services, ports, secret files, backups, deleting) is reached in
+three steps: `search_operations` with a few words (`vpn`, `delete bucket`)
+lists matching operations by method and path, such as
+`DELETE /api/v1/buckets/{uuid}`; `describe_operation` gives one operation's
+parameters and the tool that runs it; `call_read_operation` runs a `GET` and
+`call_operation` runs anything that changes something. Pass the operation's
+parameters, path ones included, in `arguments`, and `idempotency_key` there
+too for a retried `POST`. A delete cannot be undone, so confirm it with the
+person first. An operation that buys something (a service, a stack, a VPN
+gateway or site connection, a replica, cloning an app) is not quoted: tell
+the person what it adds before running it, and over a spending limit it
+answers `402` with an `approval_url` like any purchase. Operations that have
+a named tool, that need workspace administration, and a VPN device's
+configuration file (download it from the dashboard) are not offered.
+
+**Revoking access.** A connection, and its access to each workspace, is managed
+from the Lyngbak dashboard only — Account Settings for a person's own
+connections, and a workspace's Settings → Connections tab for everyone connected
+to that workspace. There is no API for listing or revoking a connection; use
+the dashboard.
+
 ## Authentication
 
-Lyngbak API supports two authentication methods. **If you are an agent, use Method 1.** Method 2 requires the user's account password and is documented only for interactive clients.
+For direct HTTP requests against the REST API below (not through MCP or the
+CLI, which sign in on their own), Lyngbak takes API tokens only.
 
-### Method 1: API Token (use this)
+### API Token
 
 1. **Generate API token** in the web UI:
-   - Go to `https://app.lyngbak.com/my_account#api_tokens`
+   - Go to `https://app.lyngbak.com/my_account#connections`
    - Create a new API token
    - Copy the token (starts with `lyngbak_live_`; one created before the rename starts with `miget_live_` and keeps working)
 
@@ -380,49 +555,10 @@ Lyngbak API supports two authentication methods. **If you are an agent, use Meth
 
    There are **two kinds**, and which one you hold changes what the API answers:
 
-   - A **user token** is created at `https://app.lyngbak.com/my_account#api_tokens` and acts as its owner, carrying their role in whichever workspace the request targets. Without `X-Workspace-Id` it targets the workspace it is pinned to (see "Know which workspace you are in").
-   - A **workspace token** is created in workspace settings under Developers, and acts for that one workspace. It carries its own permission list and its own project list — neither the creator's role nor workspace ownership widens it. Three refusals follow from that, and none of them mean the token is broken: an `X-Workspace-Id` naming a different workspace answers **403**, `/api/v1/users/me` and everything under it answers **403**, and any workspace administration endpoint is simply not grantable to it. If you hit these, you are holding a workspace token and the request needs a different credential, not a retry.
+   - A **user token** is created at `https://app.lyngbak.com/my_account#connections` (or by `lyngbak login`) and acts as its owner in the workspaces chosen for it, each with a preset (Read-only, Deploy or Full access) that narrows the owner's role there and never widens it. A workspace it was not given answers **403** saying so; a permission the role has but the preset cuts answers **403** naming the preset. Changing the account itself, such as adding an SSH key, needs Full access in every workspace the token may act in. All of these are for the user to change on the token, not something to retry. Without `X-Workspace-Id` it targets the workspace it is pinned to (see "Know which workspace you are in").
+   - A **workspace token** is created in workspace settings under Connections, and acts for that one workspace. It carries its own permission list and its own project list — neither the creator's role nor workspace ownership widens it. Three refusals follow from that, and none of them mean the token is broken: an `X-Workspace-Id` naming a different workspace answers **403**, `/api/v1/users/me` and everything under it answers **403**, and any workspace administration endpoint is simply not grantable to it. If you hit these, you are holding a workspace token and the request needs a different credential, not a retry.
 
-### Method 2: Username/Password (JWT Tokens) — not for agents
-
-This exchanges the user's **account password** for a short-lived JWT. It grants everything the account can do, and the password itself cannot be revoked without a reset. Do not collect, transmit, or store a user's password on their behalf — direct them to Method 1 instead. Documented here for completeness, and for interactive clients where the user types their own password.
-
-1. **Sign in** to get access and refresh tokens:
-   ```http
-   POST /api/v1/auth/sign_in
-   Content-Type: application/json
-
-   {
-     "email": "user@example.com",
-     "password": "your-password"
-   }
-   ```
-
-   **Response:**
-   ```json
-   {
-     "access_token": "eyJhbGc...",
-     "refresh_token": "eyJhbGc..."
-   }
-   ```
-
-2. **Use access token** in subsequent requests:
-   ```http
-   Authorization: Bearer {access_token}
-   ```
-
-   - Access tokens expire after **30 minutes**
-   - Use refresh token to get a new access token when expired
-
-3. **Refresh token** (if access token expired):
-   ```http
-   POST /api/v1/auth/refresh_token
-   Content-Type: application/json
-
-   {
-     "refresh_token": "eyJhbGc..."
-   }
-   ```
+There is no password login over the API: never ask a user for their account password. A person signs the CLI in through the browser with `lyngbak login`, which leaves a user token behind, and an MCP client connects through its own consent screen.
 
 ---
 
@@ -527,7 +663,8 @@ call; a wrong `POST /api/v1/apps` costs a rebuild.
 | `references/static-sites.md` | Put static files online | It is not an application and does not answer on `/api/v1/apps` |
 | `references/webhooks.md` | Wire up notifications | An empty `app_uuids` means every application, and preview environments are excluded unless asked for |
 | `references/workspace.md` | Buy a resource, or explain a 403 | Creating a resource spends the user's money, and an unreachable project answers 404 rather than 403 |
-| `references/observability.md` | Debug something that deployed but misbehaves | Metrics are Prometheus-shaped and logs are Loki-shaped |
+| `references/observability.md` | Debug something that deployed but misbehaves | The common logs and an app's CPU and memory are on the REST API; the rest is Prometheus- and Loki-shaped |
+| `references/cli.md` | Work through the `lyngbak` command, or help the user install it | `lyngbak login` needs the user's own terminal, and without one a purchase or a delete needs `--yes` |
 
 A new reference file has to be added to this table, or nothing will ever open it.
 
@@ -542,7 +679,7 @@ confirm once.
 
 1. **Use API Tokens for Automation**
    - API tokens are better for CI/CD and automation; they expire only if given an expiry date
-   - Generate a user token at `https://app.lyngbak.com/my_account#api_tokens`, or a workspace token in workspace settings under Developers
+   - Generate a user token at `https://app.lyngbak.com/my_account#connections`, or a workspace token in workspace settings under Connections
    - Read them from `LYNGBAK_API_TOKEN` — never ask a user to paste a token or password into a conversation, and never write a token value into a command or config file on their behalf
 
 2. **Deployment Workflow**
@@ -569,13 +706,13 @@ confirm once.
 
 6. **Troubleshooting a "URL not reachable" complaint**
    - **Check the ports first.**
-     - If the user is hitting the default `*.migetapp.com` URL: the app must listen on port `5000` (HTTP is always served from `5000` and cannot be changed). If it's listening on a different port, tell the user to change the app to listen on `5000`.
+     - If the user is hitting the app's `public_url` (`*.migetapp.com`, or `*.<region-label>.lyngbak.app` for newer apps): the app must listen on port `5000` (HTTP is always served from `5000` and cannot be changed). If it's listening on a different port, tell the user to change the app to listen on `5000`.
      - If the user is hitting a custom TCP/UDP port directly: list ports via `GET /api/v1/apps/{uuid}/ports` and confirm the port exists and is public. Extra ports are **private by default** — expose them with `expose_publicly`.
    - Only after ports look right, check deployment status, domains, and logs.
 
 7. **Observability — metrics, logs, dashboards**
    - For resource usage, request rates, restarts, errors, or any runtime "what's happening" question, use the **Monitoring & Observability** section above (Grafana dashboards + Prometheus/Loki query APIs at `metrics.lyngbak.com`) and https://docs.lyngbak.com/monitoring/overview.
-   - The REST API only serves **build/deploy** logs (`GET /api/v1/apps/{uuid}/deployments/{id}/logs`, `/stream_logs`) and **cron run** logs (`GET /api/v1/apps/{uuid}/cronjobs/{id}/stream_logs`). App **runtime** logs and all metrics live in the monitoring APIs, not the REST API.
+   - The REST API serves **build/deploy** logs (`GET /api/v1/apps/{uuid}/deployments/{id}/logs`, `/stream_logs`), **cron run** logs (`GET /api/v1/apps/{uuid}/cronjobs/{id}/stream_logs`), the **runtime** logs of an app, an add-on or a service (their `/logs`), and an app's CPU and memory (`GET /api/v1/apps/{uuid}/metrics`). Every other metric, and a live tail, is only in the monitoring APIs.
 
 8. **In-container HTTP tooling**
    - The default build image is minimal and may not include `curl`/`wget`. For outbound HTTP from your app or a cron command, prefer your language's native HTTP client, or install the tool in your Dockerfile.

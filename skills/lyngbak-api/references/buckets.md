@@ -37,7 +37,7 @@ A **Bucket** is an S3-compatible object storage container.
 - `POST /api/v1/buckets` - Create new bucket
 - `GET /api/v1/buckets/{uuid}` - Get bucket details (includes S3 endpoint, S3 credentials, usage stats, and `resource_id`, the UUID of the resource the bucket belongs to, the value `POST /buckets` takes, `null` unless `billing` is `"resource"`). `policy` is a JSON string and `acl` is an **XML** string; both are always present, `null` when unset
 - `PUT /api/v1/buckets/{uuid}` - Update bucket (label, project, visibility, disk size)
-- `DELETE /api/v1/buckets/{uuid}` - Delete bucket and all its contents
+- `DELETE /api/v1/buckets/{uuid}` - Delete bucket and all its contents. Answers `200` with what was deleted: `name`, `uuid`, `object_count` and `used_bytes` as last measured (left out when they cannot be read), and a `message`
 - `PUT /api/v1/buckets/{uuid}/policy` - Set or update bucket policy (S3-compatible JSON)
 - `DELETE /api/v1/buckets/{uuid}/policy` - Remove bucket policy
 - `PUT /api/v1/buckets/{uuid}/acl` - Set or update bucket ACL (S3-compatible XML)
@@ -48,8 +48,8 @@ A **Bucket** is an S3-compatible object storage container.
 - `GET /api/v1/buckets/{uuid}/objects/list` - List objects in bucket (supports `prefix`, `limit`, `cursor`)
 - `POST /api/v1/buckets/{uuid}/objects/upload_url` - Generate presigned upload URL
 - `POST /api/v1/buckets/{uuid}/objects/download_url` - Generate presigned download URL
-- `POST /api/v1/buckets/{uuid}/objects/create_folder` - Create a folder
-- `PUT /api/v1/buckets/{uuid}/objects/{key}/rename` - Rename an object
+- `POST /api/v1/buckets/{uuid}/objects/create_folder` - Create a folder, named by `folder_path` (ends with `/`)
+- `PUT /api/v1/buckets/{uuid}/objects/{key}/rename` - Rename an object to `new_key`
 - `DELETE /api/v1/buckets/{uuid}/objects/{key}` - Delete an object or folder
 
 `{key}` is the full object key, percent-encoded — the slashes of a nested key

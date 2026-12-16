@@ -11,7 +11,7 @@ preview environments are excluded unless asked for.
 
 ## Webhooks
 
-Workspace-level outbound webhooks. Lyngbak POSTs a signed JSON payload to your endpoint when a subscribed event occurs, so you can react to deploys without polling `GET /api/v1/apps/{uuid}/deployments`. Requires `workspace:general` (admin only).
+Workspace-level outbound webhooks. Lyngbak POSTs a signed JSON payload to your endpoint when a subscribed event occurs, so you can react to deploys without polling `GET /api/v1/apps/{uuid}/deployments`. Requires `workspace:integrations` (admin only).
 
 - `GET /api/v1/webhooks` - List webhooks
 - `POST /api/v1/webhooks` - Create a webhook (**the only response containing `secret`**)

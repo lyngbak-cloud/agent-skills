@@ -20,7 +20,9 @@ and no environment variables, and it costs nothing to run.
 Three things differ from applications and will bite you if you assume otherwise:
 
 - **The name is exact and globally unique.** No random suffix is appended, so the name
-  you send is the name the site is served under: `https://{name}.static.onmiget.com`.
+  you send is the name the site is served under: `https://{name}.static.onmiget.com`, or
+  `https://{name}.static.lyngbak.app` for a site created after its region moved to
+  lyngbak.app. The site's `url` carries the right one.
   A taken name is a `422`, not a silent rename. Pick something specific.
 - **The content source is fixed at creation.** It decides what gets provisioned, so it
   cannot be changed later. To switch sources, create another site.
@@ -74,7 +76,7 @@ After the first successful deploy the site leaves `pending`, and from then on `s
 tells you what you expect it to.
 
 **Finish by giving the user the URL.** The site response carries `url`
-(`https://{name}.static.onmiget.com`) — fetch the site once the deploy settles, check
+(`https://{name}.static.onmiget.com`, or `https://{name}.static.lyngbak.app` for a newer site) — fetch the site once the deploy settles, check
 the URL answers, and hand it over. Custom domains are not included there; they are
 listed under `GET /api/v1/static/{uuid}/domains`.
 
@@ -115,7 +117,9 @@ from the archive are removed.
    same `user@host` target ready-made):
 
 ```bash
-sftp {sftp_username}@ssh.{region}.migetapp.com
+sftp {deployment_config.sftp_endpoint}
+# e.g. sftp {sftp_username}@ssh.eu-east-1.migetapp.com, or for a site created after its
+# region moved to lyngbak.app, sftp {sftp_username}@ssh.eu.lyngbak.app
 ```
 
 5. Upload the **built** site into the session root (`put -r ./dist/*`, not `put -r ./dist`).

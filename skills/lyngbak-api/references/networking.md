@@ -47,7 +47,7 @@ that the region has a small, finite number of.
   see [A fixed address for an app](#a-fixed-address-for-an-app). A cron job gets no
   `fqdn` at all, because its pods are transient.
 - `resolver_v4` is the VPC's own DNS resolver. Point an external resolver at it to
-  resolve `migetapp.internal` names from outside the platform.
+  resolve `migetapp.internal` and `lyngbak.internal` names from outside the platform.
 
 ## Endpoints
 
@@ -59,10 +59,13 @@ site-to-site tunnel are `network:manage` — they are what costs money or spends
 public address.
 
 - `GET /api/v1/vpcs` - List the workspace's private networks
-- `POST /api/v1/vpcs` - Create one. `region_id` is required; `name` defaults to `default` and `cidr_v4` to `10.224.0.0/16`. A range that is not RFC1918, is smaller than `/22`, or overlaps a platform network is refused with **422** naming the conflict
+- `POST /api/v1/vpcs` - Create one. Send the region as `region_code` (the `code` from `GET /api/v1/regions`) or as `region_id`, exactly one of them; an unknown code is refused with **422**; `name` defaults to `default` and `cidr_v4` to `10.224.0.0/16`. A range that is not RFC1918, is smaller than `/22`, or overlaps a platform network is refused with **422** naming the conflict
 - `GET /api/v1/vpcs/{uuid}` - Get one, including `resolver_v4`, `vpn_pool_v4` and `region_id`, the same integer `POST /api/v1/vpcs` takes
 - `PUT /api/v1/vpcs/{uuid}` - Change `label`, which is required. The name and the ranges are fixed at creation, because the platform derives the whole address plan from them on every action
 - `DELETE /api/v1/vpcs/{uuid}` - Delete it. **422** while any subnet remains — remove those first
+
+A VPC or a subnet whose change the platform could not apply ends `failed`, and its `failure_message` says why. It is `null` in every other status.
+
 - `GET /api/v1/vpcs/{uuid}/subnets` - List subnets
 - `GET /api/v1/vpcs/{uuid}/subnets/{subnet_uuid}` - Get one subnet. **404** when the subnet is not in this VPC
 - `POST /api/v1/vpcs/{uuid}/subnets` - Create one (`name`, plus `cidr_v4` unless `family` is `ipv6`). Optional `family` — `dual` (default), `ipv4` for no IPv6 at all, `ipv6` for no IPv4 — and `public`, default `true`. `cidr_v6` is derived from the VPC's own when omitted. The range must sit inside the VPC's own and must not overlap a sibling
@@ -153,7 +156,7 @@ with `vpc_uuid` or `vpc_subnet_uuid` on `POST /api/v1/apps`.
 - **WireGuard**, the moment somebody says "I need to connect to the database from
   my laptop" — that is the whole reason the VPN half exists.
 - **Their own resolver pointed at `resolver_v4`**, if they want `migetapp.internal`
-  names to resolve on their office network.
+  and `lyngbak.internal` names to resolve on their office network.
 
 ## Reaching a VPC from outside: the four terminators
 

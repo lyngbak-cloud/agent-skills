@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.1 — 2026-12-16
+
+Connect over MCP, the CLI or an API token, plus the logs, metrics, spend limits and source deploys the API gained.
+
+- **The skill starts by picking a way in:** the Lyngbak MCP tools when the agent has them, the `lyngbak` CLI when it is signed in, otherwise the REST API with a token. The new `references/cli.md` covers installing the CLI with Homebrew, Scoop or the script, signing in through the browser, running it without a terminal, and what has no command
+- **The MCP server at `https://mcp.lyngbak.com`**, with its own address for ChatGPT and Codex: sign-in and consent, presets, one connection over several workspaces, quoting before buying, waiting for a deployment, and reaching every operation without a tool of its own
+- **Password sign-in is gone from the API:** `POST /api/v1/auth/sign_in` and `POST /api/v1/auth/refresh_token` no longer exist. API tokens are the only credential
+- **A user token is held to the workspaces and presets chosen for it,** and answers `403` outside them. Tokens are created under Connections
+- **A purchase can be refused for a spend limit:** `402` with `type: "approval_required"`. `GET /api/v1/token/budget` says what is left, `GET /api/v1/approvals` and `GET /api/v1/approvals/{uuid}` read the decision, and `GET /api/v1/orders` and `GET /api/v1/orders/{uuid}` follow the order
+- **Runtime logs and CPU and memory are on the REST API:** `/logs` on an app, an add-on and a service, and `GET /api/v1/apps/{uuid}/metrics` for the web and each worker
+- **`POST /api/v1/apps/{uuid}/deploy/source` deploys source without git,** as a `.tar.gz` or `.zip` upload or as inline files
+- **`Idempotency-Key` on any `POST`** replays the first answer instead of creating a second thing
+- **A domain lists every record to set** in `dns_records`, with `verification_record`, and its name can no longer be changed: add the new one and delete the old
+- **`manage_dns_records: false` on `PUT /api/v1/apps/{uuid}` takes effect.** It was accepted and ignored. The skill also says what the setting does: whether adding a domain adds its `www` or root counterpart too
+- **Smaller changes:** a VPC takes `region_code`, and a failed VPC or subnet says why in `failure_message`; rolling back to the deployment already serving the app answers `422`; deleting a bucket answers what was deleted; setting a variable answers without its value; build logs end with how the release and rollout went; a component says what one unit adds; an external PostgreSQL replica takes `max_connections`; webhooks need `workspace:integrations`
+- **`lyngbak.app` and `lyngbak.internal` addresses** for apps and sites created after their region moved to them. Older ones keep theirs, so read the address from the response
+- **Corrected:** a failed deployment carries `failure_message` and `diagnosis`, where the troubleshooting section still said it gives no reason
+
 ## 1.3.5 — 2026-12-11
 
 Document paging through the list of issues.

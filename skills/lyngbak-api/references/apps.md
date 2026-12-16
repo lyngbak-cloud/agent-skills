@@ -28,7 +28,7 @@ An **Application** is a deployable service (web app, API, worker, etc.).
 
 - Apps are deployed to a **Resource**
 - Apps can have multiple **deployment methods**:
-  - `git_push` - Push to Lyngbak-hosted Git remote
+  - `git_push` - Push to Lyngbak-hosted Git remote. With no git at hand, send the source instead: `POST /api/v1/apps/{uuid}/deploy/source` (below)
   - `public_git` - Public Git repository
   - `github` - GitHub repository (via GitHub App)
   - `container_registry` - Pre-built container image from a registry (Docker Hub, GHCR, etc.). Not available on a free-plan resource
@@ -40,10 +40,10 @@ An **Application** is a deployable service (web app, API, worker, etc.).
 - Apps can have **workers**: the processes their Procfile runs besides the web (`sidekiq`, `clock`, a queue worker). `GET /apps` and `GET /apps/{uuid}` list them under `workers`, each with `name`, `state` (`running`, `stopped` at zero replicas, or `failed`), `replicas` and `quota` (the same shape and units as the app's). They come from the code: no endpoint adds, removes or resizes one, and `PUT /api/v1/apps/{uuid}/workers/{name}` scales one (see "Scale a Worker" below). app.json's `formation` sets a worker's replicas on every deploy (`quantity`), and its size when it names one (`size`): a size code as `GET /api/v1/workspace/pay_per_use/sizes` lists it (`hobby-1c-512m`), or a Heroku dyno size: `eco`, `basic`, `standard-1x` (and the older `free`, `hobby`, `1x`) run at `hobby-1c-512m`, `standard-2x` (`2x`) at `hobby-1c-1g`, `private-s`/`shield-s` at `pro-1c-2g`, `performance-m`/`private-m`/`shield-m`/`px` at `pro-2c-4g`, `*-l` at `pro-8c-16g`, `*-l-ram` at `pro-16c-32g`, `*-xl` at `pro-32c-64g`, and a Fir `dyno-Nc-Mgb` at the smallest Pro size with at least N CPU and M GB. A worker with no size runs at the app's size; one the app's tier has no match for (a Pro code, performance or private dyno on a Hobby app, a Hobby code or shared dyno on a Pro app, any `*-2xl`) runs at the app's size and at most one replica, and the deployment says so. The `web` entry's `size` sets the app's own size the same way (not on free compute), over what the panel or `PUT /api/v1/apps/{uuid}` set: app.json wins on every deploy. Every size is held to what the app may run (the room on its resource, or the largest Usage Billing size), and `quota` reports what the build actually started. On a resource, workers come after everything else: its `available_ram_size` leaves them out. On Usage Billing, a worker is billed like its app, at its own size, for the replicas it runs.
 - Apps can have **domains** (custom domains)
 - Apps can have **environment variables** (vars)
-- Apps can have **ports** (exposed ports). Port `5000` is fixed: HTTP traffic on the app's `*.migetapp.com` URL is always served from port `5000` — the app must listen on `5000`, and this port cannot be removed or changed. Additional TCP/UDP ports can be added for custom protocols; they are **private by default** and can be exposed publicly via the expose endpoint (see "Manage App Ports" below, and https://docs.lyngbak.com/networking/ports for the full list of supported ports).
+- Apps can have **ports** (exposed ports). Port `5000` is fixed: HTTP traffic on the app's `public_url` is always served from port `5000` — the app must listen on `5000`, and this port cannot be removed or changed. Additional TCP/UDP ports can be added for custom protocols; they are **private by default** and can be exposed publicly via the expose endpoint (see "Manage App Ports" below, and https://docs.lyngbak.com/networking/ports for the full list of supported ports).
 - Apps can be **public or private** (`private_access`): a private app has no public ingress and is reachable only inside the workspace network. Settable on create/update (default `false`); returned in the app response.
-- Apps have an **internal URL** for app-to-app and addon connections, returned as `internal_url` on the app response in the form `<service_name>.<resource-name>.<region-code>.migetapp.internal:5000`. Traffic from other apps requires `allow_connections: true` on the **destination** app (default `false`, set via `PUT /apps/{uuid}/security`); once enabled, other applications on the same resource can reach it at its `internal_url`.
-- Apps also have a **public URL**, returned as `public_url` on the app response in the form `https://<name>.<region-code>.migetapp.com`. The region comes from the compute resource the app runs on, or from `region_code` for an app on Usage Billing or in the workspace pool; every app has one. It is built from `name`, not `label` or `service_name` — and because the server appends a random suffix to `name` at creation, the only reliable way to learn an app's URL is to read `public_url` back from the response. An app with `private_access: true` has no public ingress, so its `public_url` will not answer. Custom domains are **not** included here; they are listed separately under `GET /apps/{uuid}/domains`, which returns `[]` for an app that only has its platform URL.
+- Apps have an **internal URL** for app-to-app and addon connections, returned as `internal_url` on the app response in the form `<service_name>.<resource-name>.<region-code>.migetapp.internal:5000` or, for newer apps, `<service_name>.<resource-name>.<region-label>.lyngbak.internal:5000` (`eu`, `us`). Always read `internal_url` instead of building it: both forms resolve, and which one an app has depends on when it was created. Traffic from other apps requires `allow_connections: true` on the **destination** app (default `false`, set via `PUT /apps/{uuid}/security`); once enabled, other applications on the same resource can reach it at its `internal_url`.
+- Apps also have a **public URL**, returned as `public_url` on the app response in the form `https://<name>.<region-code>.migetapp.com` or, for apps created after their region moved to lyngbak.app, `https://<name>.<region-label>.lyngbak.app` (`eu`, `us`). The region comes from the compute resource the app runs on, or from `region_code` for an app on Usage Billing or in the workspace pool; every app has one. It is built from `name`, not `label` or `service_name` — and because the server appends a random suffix to `name` at creation, the only reliable way to learn an app's URL is to read `public_url` back from the response. An app with `private_access: true` has no public ingress, so its `public_url` will not answer. Custom domains are **not** included here; they are listed separately under `GET /apps/{uuid}/domains`, which returns `[]` for an app that only has its platform URL.
 - Resource limits are returned as `ram_size` (**MiB**, rounded to 6 decimal places) and `cpu_size` (cores), per instance, the same units `POST` and `PUT /apps` accept. Both are `null` when the app has no quota. The raw `quota` object is still returned, with its own `ram_size` in **bytes** (e.g. `134217728` = 128 MiB), so do not send `quota.ram_size` back as `ram_size`.
 - The app response also returns `basic_auth_enabled` (whether HTTP Basic Auth is enforced at the ingress) and `basic_auth_username` (`null` when none is set). The Basic Auth password is **never** returned.
 - `resource_id` is the UUID of the assigned compute resource, the value `POST /apps` takes; `null` unless `billing` is `"resource"`. `resource` is that resource as an object, `null` in the same cases; `miget` carries the same object and is deprecated, so read `resource`. `vpc_uuid` and `vpc_subnet_uuid` identify the VPC and subnet the app is attached to, `null` when it is not attached.
@@ -51,7 +51,7 @@ An **Application** is a deployable service (web app, API, worker, etc.).
 - `health_checks` returns every health check setting under the names `PUT /apps/{uuid}/health_checks` takes, so a client can send back what it read. A path or number that was never set is returned as `null` and a flag that was never set as `false`.
 - `scaling_profile` returns the settings under the names `PUT /apps/{uuid}/scaling_profile` takes (`replicas`, `auto_scaling_enabled`, `auto_min_replicas`, `auto_max_replicas`, `scaling_start_time`, `scaling_end_time`, `cpu_threshold`, `memory_threshold`). `scaling_start_time` and `scaling_end_time` are `HH:MM` strings, `null` when no scheduled window is set. An app with no scaling profile runs one instance: `replicas` is `1`, `auto_scaling_enabled` is `false` and the other keys are `null`.
 - `deployment_config.credential_id` (for `container_registry`, `github` and `public_git`) is the UUID of the stored credential, the value `PUT /apps/{uuid}/deployment` accepts, `null` when none is set. `container_registry` also returns `command` and `args`; `github` also returns `dockerfile_path` and `build_context`.
-- Every app automatically gets **monitoring** — Grafana dashboards, metrics, and logs, with Prometheus/Loki-compatible query APIs at `metrics.lyngbak.com`. Runtime metrics and app logs are **not** on the REST API; see the Monitoring & Observability section.
+- Every app automatically gets **monitoring** — Grafana dashboards, metrics, and logs, with Prometheus/Loki-compatible query APIs at `metrics.lyngbak.com`. An app's runtime log lines and the CPU and memory of its web and workers are also on the REST API (`GET /api/v1/apps/{uuid}/logs` and `GET /api/v1/apps/{uuid}/metrics`, below), and so are an add-on's or a service's logs; see `references/observability.md`.
 
 ## Endpoints
 
@@ -60,19 +60,26 @@ An **Application** is a deployable service (web app, API, worker, etc.).
 - `GET /api/v1/apps` - List all applications. Query param `name` returns only the app with exactly that `name` (the suffixed one the server assigned, such as `acme-api-x7k2p`, not the `label`), or `[]` when none matches; use it to resolve a name to its `uuid` instead of listing everything
 - `POST /api/v1/apps` - Create new application. Boolean `auto_sleep` (Usage Billing and the workspace pool only, requires `apps:operate`) creates it already set to sleep when idle; it is refused with `422` on a resource, on free compute and with `private_access`
 - `GET /api/v1/apps/{uuid}` - Get application details (returns the settings described above, see the example below; includes `deployment_method` and `deployment_config` with method-specific fields; for Kamal apps this includes `registry_password`, `registry_hostname`, `registry_username`, `registry_image`, and `ssh_keys`; also includes a nested `region` object with `id`, `name`, and `code`, plus a `private_access` boolean)
-- `PUT /api/v1/apps/{uuid}` - Update application. Boolean `auto_sleep` (Usage Billing and the workspace pool only, requires `apps:operate`) makes the app sleep when idle: after 15 minutes without traffic it scales to zero, its workers included, and the next request wakes it, answered with `503` while it starts. While it sleeps its CPU and RAM are not billed; its volume still is. Its PostgreSQL add-ons sleep with it unless set to keep running. `auto_sleep` is refused with `422` on a resource and on free compute, which always sleeps; `true` is refused on a private application (`private_access`), which has no public route to wake it. `GET` returns `auto_sleep` as whether the app sleeps when idle, `true` on free compute
+- `PUT /api/v1/apps/{uuid}` - Update application. Boolean `maintenance` shows visitors a maintenance page instead of the app while it is `true`. Boolean `manage_dns_records` (`true` by default) decides what adding a custom domain creates: while it is `true`, adding `example.com` also adds `www.example.com` redirecting to it, and the other way round; while it is `false`, only the domain you name is added. It applies to domains added afterwards, and either way the records to set at the DNS provider are in the domain's `dns_records`. Boolean `auto_sleep` (Usage Billing and the workspace pool only, requires `apps:operate`) makes the app sleep when idle: after 15 minutes without traffic it scales to zero, its workers included, and the next request wakes it, answered with `503` while it starts. While it sleeps its CPU and RAM are not billed; its volume still is. Its PostgreSQL add-ons sleep with it unless set to keep running. `auto_sleep` is refused with `422` on a resource and on free compute, which always sleeps; `true` is refused on a private application (`private_access`), which has no public route to wake it. `GET` returns `auto_sleep` as whether the app sleeps when idle, `true` on free compute
 - `DELETE /api/v1/apps/{uuid}` - Delete application
 - `PUT /api/v1/apps/{uuid}/security` - Update security settings (network connectivity, Basic Authentication)
 - `PATCH /api/v1/apps/{uuid}/state` - Change app state (schedule_start/schedule_stop/schedule_restart)
 - `POST /api/v1/apps/{uuid}/clone` - Clone an application. Copies nothing by default beyond the app's own settings — env vars, secret files, scaling, health checks, security, add-ons and cronjobs are each opt-in. Requires `apps:manage`. The clone runs on a resource, or on Usage Billing or in the workspace pool like a new app. A resource assigned to projects other than the target is refused with `422`. See the runbook under Endpoint Reference
 - `PUT /api/v1/apps/{uuid}/deployment` - Update deployment method and configuration (switch methods, update Kamal SSH keys). `deployment_config_attributes` is a **patch**: fields you omit keep their stored value, and a field sent as `""` is cleared. Sending a *different* `deployment_method` builds the config from scratch, so supply every field that method needs.
 - `POST /api/v1/apps/{uuid}/deploy` - Trigger deployment (optional: custom_tag, commit_sha, branch). Not used for Kamal apps. Returns `409 Conflict` if a deployment is already in progress — poll `GET /apps/{uuid}/deployments` and retry once it settles. On a `github` app, a `commit_sha` that does not exist in the configured repository is rejected with `422` before any build starts, so push the commit first and pass a SHA from the same repository the app is configured with (a SHA from a fork or a squashed/force-pushed branch will not resolve). Other deployment methods do not check the SHA.
+- `POST /api/v1/apps/{uuid}/deploy/source` - Build and deploy source you send, without git, the way a git push would (the build detects the language, or uses the app's Dockerfile or custom build settings). For a `git_push`, `github` or `public_git` app; anything else answers `422`. The app keeps its git source, so the next push or GitHub deploy builds from git again. Send exactly one of (`400` otherwise):
+  - `archive`: a `.tar.gz` or `.zip` of the source as a `multipart/form-data` upload, at most 100 MB, expanding to at most 500 MB. A single folder wrapping everything (such as `repo-main/`) is dropped. A `.zip` keeps no executable bits, so use `.tar.gz` when a script must run.
+  - `files`: the source inline as JSON, `[{"path": "package.json", "content": "..."}, {"path": "public/logo.png", "content": "<base64>", "encoding": "base64"}]`, at most 10 MB in all. `path` is relative, with forward slashes and no `.` or `..` segments (`422` otherwise). A file whose content starts with `#!` is made executable.
+
+  Each deploy replaces the whole source, so send every file, not only the changed ones, and leave out dependencies and build output (`node_modules`, `vendor`, `dist`). Answers `201` with the new deployment (`uuid`, `state`); follow it with `GET /apps/{uuid}/deployments/{id}` and its `logs`. A path in the archive that leaves its root, or a link or special file in a `.tar.gz`, fails the deployment with that reason in `failure_message`. `409` while a deployment is in progress.
 - `PUT /api/v1/apps/{uuid}/health_checks` - Update health check probes (liveness, readiness, startup)
 - `PUT /api/v1/apps/{uuid}/scaling_profile` - Update scaling profile (replicas, auto-scaling, thresholds, and for an app on Usage Billing a monthly budget). Not available on free plan.
 - `PUT /api/v1/apps/{uuid}/workers/{name}` - Scale one worker on its own (replicas or auto-scaling); the web and the other workers keep theirs. Not available on free plan.
 - `GET /api/v1/apps/{uuid}/deployments` - List deployments
-- `GET /api/v1/apps/{uuid}/deployments/{id}/logs` - Get build logs
-- `GET /api/v1/apps/{uuid}/activity` - Get paginated activity feed (deployments, config changes, audit events). Query params: `page`, `limit`. Returns an envelope `{ "activities": [{ action, description, resource, actor, timestamp, source }], "pagination": { page, limit, total } }`.
+- `GET /api/v1/apps/{uuid}/deployments/{id}/logs` - Get build logs, ending with a `--- Release and rollout ---` section that says whether the new image is serving or why it is not
+- `GET /api/v1/apps/{uuid}/activity` - Get paginated activity feed (deployments, config changes, audit events). Query params: `page`, `limit`. Returns an envelope `{ "activities": [{ action, description, resource, actor, timestamp, source }], "pagination": { page, limit, total } }`. `source` says where the change came from: `ui`, `api`, `cli` or `mcp`.
+- `GET /api/v1/apps/{uuid}/logs` - Get runtime logs: the 24 hours ending at `before` (default now), oldest first, up to `limit` lines (1-500, default 100). Each entry is `{ at, level, message }`; `level` (`info`/`warn`/`debug`/`error`) is guessed from the line's text, not reported by the app. Returns `[]`, not an error, when the log store cannot be reached.
+- `GET /api/v1/apps/{uuid}/metrics` - Get the CPU (cores) and memory (MiB) of the web and each worker over `range` (`15m`, `1h` — the default — `6h`, `24h`, `7d`, `30d`), at most 121 points each (each one the peak within its step), with the limits the cluster enforces now and the deployments started in the range. Answers `503` when the metrics store cannot be reached; see `references/observability.md`.
 
 ### Example: `GET /api/v1/apps/{uuid}` (settings keys)
 
@@ -133,20 +140,20 @@ The `health_checks` object above is shortened: it always carries all 24 keys (re
 
 ## App Deployments
 
-- `GET /api/v1/apps/{uuid}/deployments` - List deployments (optional filters: `status` (pending/running/completed/failed/cancelling/cancelled), `period` (7days/30days/90days/all)). Each record includes `commit_sha`, `commit_message`, and `branch` for git-based deployment methods (null otherwise).
+- `GET /api/v1/apps/{uuid}/deployments` - List deployments (optional filters: `status` (pending/running/completed/failed/cancelling/cancelled), `period` (7days/30days/90days/all)). Each record includes `commit_sha`, `commit_message`, and `branch` for git-based deployment methods, a git push included (null otherwise, or until the build has completed).
 - `GET /api/v1/apps/{uuid}/deployments/{id}` - Get deployment details; a failed one also carries `failure_message` and `diagnosis` (see "When a deployment fails" below)
-- `GET /api/v1/apps/{uuid}/deployments/{id}/logs` - Get build logs (text/plain, available after deployment completes)
+- `GET /api/v1/apps/{uuid}/deployments/{id}/logs` - Get build logs (text/plain, available after deployment completes). The release and rollout output is not stored, so the log ends with a `--- Release and rollout ---` section: when it was deployed and that the new image is serving, or when and why it failed (with the release job's last output when the release failed), or that it was cancelled
 - `GET /api/v1/apps/{uuid}/deployments/{id}/stream_logs` - Stream logs in real-time (SSE, text/event-stream, for running deployments)
 - `POST /api/v1/apps/{uuid}/deployments/{id}/cancel` - Cancel running deployment (only deployments in 'running' state can be cancelled)
-- `POST /api/v1/apps/{uuid}/deployments/{id}/rollback` - Rollback to a previous deployment (only rollbackable deployments can be rolled back - must have image URL, same deployment method as app, and not be running/failed)
+- `POST /api/v1/apps/{uuid}/deployments/{id}/rollback` - Rollback to a previous deployment (only rollbackable deployments can be rolled back - must have image URL, same deployment method as app, not be running/failed, and not be the deployment already serving the app, which answers `422`)
 
 ## App Environment Variables
 
 Variables are addressed by `key`. The `id` in the list response is not accepted by any endpoint — there is no `/vars/{id}`.
 
 - `GET /api/v1/apps/{uuid}/vars` - List app variables
-- `POST /api/v1/apps/{uuid}/vars` - Create a variable. A key the app already has is refused with `422`
-- `PUT /api/v1/apps/{uuid}/vars` - Set a variable (identified by `key` in body): overwrites it if it exists, creates it if not. Use this whenever you are not certain the key is new. Optionally carries `project_variables_enabled` alongside the change
+- `POST /api/v1/apps/{uuid}/vars` - Create a variable. A key the app already has is refused with `422`. Answers the variable without its value (`id`, `key`, `created_at`) and a `message`. Running containers restart with the variable within about a minute, and deleting one restarts them the same way. A value the build reads (a Dockerfile build argument) takes effect only from the next deployment
+- `PUT /api/v1/apps/{uuid}/vars` - Set a variable (identified by `key` in body): overwrites it if it exists, creates it if not. Use this whenever you are not certain the key is new. Optionally carries `project_variables_enabled` alongside the change. Answers the same body as `POST`, and restarts the app's running containers the same way
 - `DELETE /api/v1/apps/{uuid}/vars` - Delete variable (identified by `key` in body)
 - `PUT /api/v1/apps/{uuid}/vars/project_variables_enabled` - Toggle whether the app also receives its **project's** variables (body: `enabled`). Use this to flip the switch on its own; the app's own variables are untouched
 
@@ -167,10 +174,10 @@ For config a container needs **on disk** rather than in the environment — `ser
 
 - `GET /api/v1/apps/{uuid}/domains` - List app domains
 - `POST /api/v1/apps/{uuid}/domains` - Add domain
-- `GET /api/v1/apps/{uuid}/domains/{domain_uuid}` - Get domain details (returns `verification_status`, `verification_token`, `dns_target`)
-- `PUT /api/v1/apps/{uuid}/domains/{domain_uuid}` - Update domain
+- `GET /api/v1/apps/{uuid}/domains/{domain_uuid}` - Get domain details (returns `verification_status`, `verification_token`, `verification_record`, `dns_target`, and `dns_records`: every record to set at the DNS provider, each `{type, name, value}`, the `TXT` record named `verification_record` first while one is needed, then the `CNAME`, `ALIAS`, `A` or `AAAA` records the domain points with)
+- `PUT /api/v1/apps/{uuid}/domains/{domain_uuid}` - Changes nothing today: `domain.name` is its only field, and a name other than the current one is refused with `422`, because a domain is verified under the name it was added with. To move to another name, add the new domain, verify it, then delete the old one
 - `DELETE /api/v1/apps/{uuid}/domains/{domain_uuid}` - Remove domain
-- `POST /api/v1/apps/{uuid}/domains/{domain_uuid}/verify` - Trigger DNS verification. Caller is expected to have already published `TXT _migetapp-verify.<domain> = <verification_token>` (returned by GET). The check runs async (Fibonacci backoff up to 60min); poll the GET endpoint until `verification_status` becomes `verified` and `dns_target` is populated.
+- `POST /api/v1/apps/{uuid}/domains/{domain_uuid}/verify` - Trigger DNS verification. Caller is expected to have already published a TXT record named `verification_record` with the value `verification_token` (both returned by GET). `verification_record` is `_lyngbak-verify.<domain>` for domains added after the region moved to lyngbak.app and `_migetapp-verify.<domain>` before; either label is accepted. The check runs async (Fibonacci backoff up to 60min); poll the GET endpoint until `verification_status` becomes `verified`.
 
 ## App Ports
 
@@ -186,7 +193,7 @@ For config a container needs **on disk** rather than in the environment — `ser
 - `GET /api/v1/apps/{uuid}/cronjobs` - List cronjobs
 - `GET /api/v1/apps/{uuid}/cronjobs/sizes` - The sizes a cron job of this app can run at: `id` (the size code), `tier`, `cpu`, `ram_mb` and `cents_per_minute`. Requires `apps:view`
 - `POST /api/v1/apps/{uuid}/cronjobs` - Create cronjob
-- `GET /api/v1/apps/{uuid}/cronjobs/{id}` - Get cronjob details
+- `GET /api/v1/apps/{uuid}/cronjobs/{id}` - Get cronjob details. `status` is `pending` until the platform has scheduled it, then `scheduled`, `paused` while `suspended` is true, or `failed` when it could not be scheduled; the app's `cronjobs` list from `GET /api/v1/apps/{uuid}` (or `GET /api/v1/apps`) answers the same as `state`, and `GET /api/v1/apps/{uuid}/addons` leaves cron jobs out. A scheduled cron job is not running or billed; each run is billed on its own. Whether a run is under way is `last_job_status` (`running`)
 - `PUT /api/v1/apps/{uuid}/cronjobs/{id}` - Update cronjob (**only `label`, `command`, `size`, `max_run_seconds` and `overage` are updatable**; the schedule cannot be changed via PUT — DELETE and recreate the cronjob to reschedule)
 - `DELETE /api/v1/apps/{uuid}/cronjobs/{id}` - Delete cronjob
 - `POST /api/v1/apps/{uuid}/cronjobs/{id}/pause` - Pause a cronjob: it starts no new run, a run already under way finishes, and while paused it is not billed and holds nothing in its resource. Requires `apps:operate`
@@ -308,6 +315,8 @@ The response's `deployment_config` of a `git_push` app also carries `ssh_url` an
 
    ```bash
    git remote add lyngbak git@ssh.eu-east-1.migetapp.com:migetmxq/wall-pfhqv.git
+   # an app created after its region moved to lyngbak.app:
+   git remote add lyngbak git@ssh.eu.lyngbak.app:migetmxq/wall-pfhqv.git
    ```
 
 **Option B — HTTPS with a Git token.** Git tokens are not on the API in any form — they cannot be listed, read, or created through it — so this route always ends in the dashboard. Use it only if SSH is unavailable (a network that blocks port 22, or a user who cannot add a key).
@@ -324,7 +333,7 @@ The response's `deployment_config` of a `git_push` app also carries `ssh_url` an
    git push lyngbak
    ```
 
-   Git prompts for the username and password from step 1. Note the host differs from the SSH one: HTTPS is `git.{region}.miget.io`, SSH is `ssh.{region}.migetapp.com`. The path segments are the same as in the SSH remote.
+   Git prompts for the username and password from step 1. Note the host differs from the SSH one: HTTPS is `git.{region-code}.miget.io` and SSH is `ssh.{region-code}.migetapp.com`, or `git.{region-label}.lyngbak.app` and `ssh.{region-label}.lyngbak.app` for an app created after its region moved to lyngbak.app. The path segments are the same as in the SSH remote. Use `https_url` and `ssh_url` as returned rather than building either.
 
 **For a directory that is not yet a repository**, prefix either option with `git init`, `git add .`, and `git commit -m "initial"`.
 
@@ -574,7 +583,8 @@ wrong answer discovered at step 5 costs a rebuild.
    suffix.
 5. **Set variables before the first deploy**, not after, so the first boot has
    them. `app_vars_attributes` on create does this in one call.
-6. **Deploy, then verify.** `POST /api/v1/apps/{uuid}/deploy`, then poll the
+6. **Deploy, then verify.** `POST /api/v1/apps/{uuid}/deploy` (or, for source
+   you hold without git, `POST /api/v1/apps/{uuid}/deploy/source`), then poll the
    deployment until it leaves `running`. A `completed` deployment is not the same
    as a working application — check `state` on the app afterwards.
 
@@ -759,13 +769,7 @@ Same body for the project-level endpoint, `POST /api/v1/projects/{project_id}/se
 # Add domain
 POST /api/v1/apps/{app-uuid}/domains
 {
-  "domain": "api.example.com"
-}
-
-# Update domain (e.g., enable SSL)
-PUT /api/v1/apps/{app-uuid}/domains/{domain-uuid}
-{
-  "ssl_enabled": true
+  "domain": {"name": "api.example.com"}
 }
 ```
 
@@ -819,7 +823,7 @@ DELETE /api/v1/apps/{app-uuid}/ports/{port-id}
 - Requires `apps:operate` permission
 - Port management is not available on free plan resources
 - Ports can be exposed publicly or made private after creation using separate endpoints
-- Port `5000` is fixed for HTTP traffic on the app's `*.migetapp.com` URL — it is auto-created, cannot be removed or changed, and the app must listen on it. Use this endpoint to add extra TCP/UDP ports for custom protocols; they are **private by default** — use `expose_publicly` to make them reachable from outside the cluster. See https://docs.lyngbak.com/networking/ports for the full list of supported ports.
+- Port `5000` is fixed for HTTP traffic on the app's `public_url` — it is auto-created, cannot be removed or changed, and the app must listen on it. Use this endpoint to add extra TCP/UDP ports for custom protocols; they are **private by default** — use `expose_publicly` to make them reachable from outside the cluster. See https://docs.lyngbak.com/networking/ports for the full list of supported ports.
 - **Read the address back, do not construct it.** A public port answers with `public_endpoint` — `hostname:port`, the thing to hand the user or put in a connection string — plus `external_port` and the `endpoint_hostname` / `endpoint_ipv4_primary` / `endpoint_ipv6_primary` fields for the proxy it landed on. The external port is assigned from a pool, so it is never the internal one, and a private port returns `null` for all of them.
 
 **Ask only what you cannot derive:**
@@ -936,7 +940,7 @@ To fix a failed deploy: read `diagnosis`; if `platform` is `false`, change what 
 - `id` (string, path) - Deployment UUID
 
 **Constraints:**
-- Deployment must be rollbackable (has image URL, same deployment method as app, not running/failed)
+- Deployment must be rollbackable (has image URL, same deployment method as app, not running/failed, and not the deployment already serving the app: that one answers `422`)
 - Application must be in deployable state
 - Requires `apps:deploy` permission
 
@@ -1114,7 +1118,7 @@ app", and it is not reversible from here.
 - `parent_image_auto_sync` (boolean, default: false) - Redeploy the clone when the parent's image changes. Only meaningful with `use_parent_image`
 - `clone_variables` (boolean, default: false) - Copy environment variables
 - `clone_secret_files` (boolean, default: false) - Copy secret files
-- `clone_scaling_settings` (boolean, default: false) - Copy the scaling profile (replicas, autoscaling)
+- `clone_scaling_settings` (boolean, default: false) - Copy the scaling profile (replicas, autoscaling). Every copied replica that bills by use counts toward a spend limit, an autoscaler at its maximum, so leave it off for a cheaper copy
 - `clone_health_checks` (boolean, default: false) - Copy liveness/readiness/startup probe config
 - `clone_security` (boolean, default: false) - Copy security settings (allowed connections and Basic Auth)
 - `addons` (array, default: []) - Add-ons to clone, each `{uuid: String, clone_data: Boolean}`
@@ -1202,6 +1206,8 @@ GET /api/v1/apps/{app-uuid}
 #     "registry_password": "auto-generated-password"
 #   }
 # }
+# Apps created after the region moved to lyngbak.app get registry.<region-label>.lyngbak.app
+# (e.g. registry.eu.lyngbak.app) instead; both hosts reach the same registry. Use the returned values.
 
 # Step 4: Update SSH keys (if needed)
 PUT /api/v1/apps/{app-uuid}/deployment
