@@ -13,6 +13,7 @@ Connect over MCP, the CLI or an API token, plus the logs, metrics, spend limits 
 - **`POST /api/v1/apps/{uuid}/deploy/source` deploys source without git,** as a `.tar.gz` or `.zip` upload or as inline files
 - **`Idempotency-Key` on any `POST`** replays the first answer instead of creating a second thing
 - **A domain lists every record to set** in `dns_records`, with `verification_record`, and its name can no longer be changed: add the new one and delete the old
+- **`manage_dns_records: false` on `PUT /api/v1/apps/{uuid}` takes effect.** It was accepted and ignored. The skill also says what the setting does: whether adding a domain adds its `www` or root counterpart too
 - **Smaller changes:** a VPC takes `region_code`, and a failed VPC or subnet says why in `failure_message`; rolling back to the deployment already serving the app answers `422`; deleting a bucket answers what was deleted; setting a variable answers without its value; build logs end with how the release and rollout went; a component says what one unit adds; an external PostgreSQL replica takes `max_connections`; webhooks need `workspace:integrations`
 - **`lyngbak.app` and `lyngbak.internal` addresses** for apps and sites created after their region moved to them. Older ones keep theirs, so read the address from the response
 - **Corrected:** a failed deployment carries `failure_message` and `diagnosis`, where the troubleshooting section still said it gives no reason
