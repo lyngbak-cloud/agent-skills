@@ -381,7 +381,7 @@ Shared across every app in the project that has project secret files enabled. Sa
 ## Plans, Regions & Components
 
 - `GET /api/v1/plans` - List available plans. Each plan returns `code_name` (the opaque identifier you pass to `POST /api/v1/resources`), `plan_type` (`dev` for development/hobby, `pro` for production), `ram_size` and `disk_size` in **bytes**, `cpu_size` as a fractional core count, and `unit_price` in **cents**. Only plans on sale are listed; a resource's own `plan` (in `GET /api/v1/resources`) may be one archived with a price change, with a code ending in `_archived_<date>` and the `unit_price` it still pays. Sizing note: `ram_size: 268435456` is 256 MiB, not 256 MB — compare it against `quota.ram_size` on apps, which uses the same unit.
-- `GET /api/v1/regions` - List available regions. Current regions: `eu-east-1` (Warsaw), `us-east-1` (Vint Hill)
+- `GET /api/v1/regions` - List available regions. Current regions: `eu-east-1` (Warsaw), `us-east-1` (Vint Hill). Each carries its long `code` and a `short_code`, `eu` and `us`. Every endpoint that takes a region accepts either; responses always return the long one as `region_code`, so compare against `code`. In Terraform write the long code: the provider compares what you wrote with what the API returns
 - `GET /api/v1/components` - List available resource components (extra_ram, extra_cpu, extra_disk), only those on sale. Each carries `description` and what one unit adds: `cpu_size` in cores, `ram_size` and `disk_size` in bytes
 
 ## Users
@@ -405,7 +405,7 @@ There is no password login over the API. Send an API token as `Authorization: Be
 
 **Required fields:**
 - `plan_code_name` (string) - Plan identifier. **Do not guess it** — call `GET /api/v1/plans` and use a `code_name` from the response verbatim. Standard plans are named by their CPU class, CPU and RAM — `free`, `hobby-1c-1g` … `hobby-8c-16g`, `pro-1c-2g` … `pro-48c-96g`, each also a size on Usage Billing — and custom plans have names of their own; none is a friendly word like `"starter"` or `"professional"`. The names standard plans had before (e.g. `miget_hobby_1`, `miget_pro_1`) are still accepted, except `miget_hobby_2`, which was retired with no successor.
-- `region_code` (string) - Deployment region code. Available: `eu-east-1` (Warsaw), `us-east-1` (Vint Hill)
+- `region_code` (string) - Deployment region code, long or short. Available: `eu-east-1` or `eu` (Warsaw), `us-east-1` or `us` (Vint Hill)
 
 **Optional:**
 - `plan_type` (string) - Ignored. The plan is resolved from `plan_code_name` alone; this field is accepted only for backward compatibility. Read `plan_type` off the plan object instead to tell `dev` and `pro` plans apart.

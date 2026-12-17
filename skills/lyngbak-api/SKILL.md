@@ -1,7 +1,7 @@
 ---
 name: lyngbak-api
 description: Deploy and manage apps, databases, buckets, private networks and services on Lyngbak (formerly Miget), the agentic infrastructure cloud. Covers authentication, resource provisioning, deployments, add-ons, domains, environment variables, VPCs and VPN, and every API endpoint, through the Lyngbak MCP server, the lyngbak CLI or the REST API. Use this skill whenever the user mentions Lyngbak or Miget, deploying an app to Lyngbak, a miget/resource, or asks to ship, host, scale or debug an application on Lyngbak — including when they only describe the goal ("get this Rails app online", "give my database a private address") without naming Lyngbak.
-version: 1.5.1
+version: 1.5.2
 ---
 
 # Lyngbak API - Guide for AI Agents
@@ -197,7 +197,7 @@ Before asking anything, read the repository. Most of a deployment plan is alread
 
 Derive these rather than asking. Read live values from `GET /api/v1/plans` and `GET /api/v1/regions` — never quote a price from memory.
 
-**Region.** The platform has no default region. Prefer, in order: the region of a resource the user already owns; then the region implied by where they are (North America → `us-east-1`, everywhere else → `eu-east-1`, which is the same fallback the platform uses at signup). Say which you picked and offer to change it. This does not apply to static sites, which accept `eu-east-1` only — see `references/static-sites.md`.
+**Region.** The platform has no default region. Prefer, in order: the region of a resource the user already owns; then the region implied by where they are (North America → `us-east-1`, everywhere else → `eu-east-1`, which is the same fallback the platform uses at signup). Say which you picked and offer to change it. This does not apply to static sites, which accept `eu-east-1` (or `eu`) only — see `references/static-sites.md`.
 
 **Resource.** Reuse an existing resource with enough free RAM before creating a new one — `GET /api/v1/resources`. A new resource is a new monthly charge; reusing one is free. When you do need a new one, pick the **cheapest plan from `GET /api/v1/plans` whose `ram_size` and `disk_size` cover the app plus every addon you are about to attach**, with a little headroom — the app and its databases all draw on the same resource. Size on RAM and disk only: CPU is not part of this arithmetic (see Platform Constraints). Do not reach for a larger plan speculatively; resizing later is easy.
 

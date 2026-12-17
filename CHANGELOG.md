@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.2 — 2026-12-17
+
+Regions have a short code.
+
+- **`eu` and `us` work wherever a region is sent,** next to `eu-east-1` and `us-east-1`, which keep working
+- **`GET /api/v1/regions` returns `short_code`** next to `code`. Responses still return the long code as `region_code`, so compare against `code`
+- **In Terraform write the long code:** the provider compares what you wrote with what the API returns
+
 ## 1.5.1 — 2026-12-16
 
 Connect over MCP, the CLI or an API token, plus the logs, metrics, spend limits and source deploys the API gained.
