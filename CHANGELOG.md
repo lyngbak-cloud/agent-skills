@@ -7,6 +7,7 @@ Regions have a short code.
 - **`eu` and `us` work wherever a region is sent,** next to `eu-east-1` and `us-east-1`, which keep working
 - **`GET /api/v1/regions` returns `short_code`** next to `code`. Responses still return the long code as `region_code`, so compare against `code`
 - **In Terraform write the long code:** the provider compares what you wrote with what the API returns
+- **The examples send `eu` and `us`,** and the region an agent picks by default is named by its short code
 
 ## 1.5.1 — 2026-12-16
 

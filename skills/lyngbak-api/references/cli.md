@@ -55,7 +55,7 @@ From the project's git repository, with the changes committed:
 ```bash
 lyngbak sizes                                              # sizes and compute plans, with prices
 lyngbak apps create my-app --compute NAME                  # on a resource the user has
-lyngbak apps create my-app --size free --region eu-east-1  # or on Usage Billing, here on free compute
+lyngbak apps create my-app --size free --region eu         # or on Usage Billing, here on free compute
 lyngbak vars set KEY=VALUE --app NAME
 lyngbak addons create postgres NAME
 lyngbak link NAME
