@@ -257,7 +257,7 @@ Workspace-level Git credentials (GitHub App installs / personal access tokens) u
 Instead of `resource_id`, an app can run on Usage Billing: without a resource, billed for the CPU, RAM and storage it reserves while it runs (rates and the $5 monthly minimum are in `references/workspace.md`). Send:
 
 - `billing` (string) - `"pay_per_use"`. `resource_id` is then ignored. (`"resource"`, the default, runs it on `resource_id`.)
-- `region_code` (string) - Where to run, e.g. `eu-east-1` (get from `GET /api/v1/regions`). Defaults to a region the workspace already runs in, or in a workspace with nothing placed yet to the first active region: send it when the region matters.
+- `region_code` (string) - Where to run, e.g. `eu` or `us` (get from `GET /api/v1/regions`). Defaults to a region the workspace already runs in, or in a workspace with nothing placed yet to the first active region: send it when the region matters.
 - `size` (string) - A size code from `GET /api/v1/workspace/pay_per_use/sizes`, e.g. `hobby-1c-2g`: the CPU and RAM each replica reserves and is billed for, and its CPU class (`hobby-` shared, `pro-` dedicated). Leaving it out takes the smallest listed size with at least half a core. A size that is not listed is refused with a `422` naming the ones that are. **`cpu_size` and `ram_size` are refused with a `422` for an app on Usage Billing** — on create and on `PUT /api/v1/apps/{uuid}`, which resizes it by `size` too.
 - `tier` (string) - `"hobby"` (a shared slice of CPU) or `"pro"` (dedicated cores), for when no `size` names it; a `size` of the other class is refused with a `422`. **Hobby and Pro workloads run apart, and a workload cannot move between them or onto a resource afterwards**, so the choice is permanent for that app.
 
@@ -613,7 +613,7 @@ All deployment methods follow the same initial steps: create a resource, create 
 POST /api/v1/resources
 {
   "plan_code_name": "free",
-  "region_code": "eu-east-1"
+  "region_code": "eu"
 }
 
 # Step 2: Create a project (if needed)
@@ -1234,7 +1234,7 @@ GET /api/v1/resources
 POST /api/v1/resources
 {
   "plan_code_name": "free",
-  "region_code": "eu-east-1"
+  "region_code": "eu"
 }
 
 # 3. Create project

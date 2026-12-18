@@ -59,7 +59,7 @@ site-to-site tunnel are `network:manage` — they are what costs money or spends
 public address.
 
 - `GET /api/v1/vpcs` - List the workspace's private networks
-- `POST /api/v1/vpcs` - Create one. Send the region as `region_code` (the `code` from `GET /api/v1/regions`) or as `region_id`, exactly one of them; an unknown code is refused with **422**; `name` defaults to `default` and `cidr_v4` to `10.224.0.0/16`. A range that is not RFC1918, is smaller than `/22`, or overlaps a platform network is refused with **422** naming the conflict
+- `POST /api/v1/vpcs` - Create one. Send the region as `region_code` (the `code` or `short_code` from `GET /api/v1/regions`) or as `region_id`, exactly one of them; an unknown code is refused with **422**; `name` defaults to `default` and `cidr_v4` to `10.224.0.0/16`. A range that is not RFC1918, is smaller than `/22`, or overlaps a platform network is refused with **422** naming the conflict
 - `GET /api/v1/vpcs/{uuid}` - Get one, including `resolver_v4`, `vpn_pool_v4` and `region_id`, the same integer `POST /api/v1/vpcs` takes
 - `PUT /api/v1/vpcs/{uuid}` - Change `label`, which is required. The name and the ranges are fixed at creation, because the platform derives the whole address plan from them on every action
 - `DELETE /api/v1/vpcs/{uuid}` - Delete it. **422** while any subnet remains — remove those first

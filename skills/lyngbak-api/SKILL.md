@@ -1,7 +1,7 @@
 ---
 name: lyngbak-api
 description: Deploy and manage apps, databases, buckets, private networks and services on Lyngbak (formerly Miget), the agentic infrastructure cloud. Covers authentication, resource provisioning, deployments, add-ons, domains, environment variables, VPCs and VPN, and every API endpoint, through the Lyngbak MCP server, the lyngbak CLI or the REST API. Use this skill whenever the user mentions Lyngbak or Miget, deploying an app to Lyngbak, a miget/resource, or asks to ship, host, scale or debug an application on Lyngbak — including when they only describe the goal ("get this Rails app online", "give my database a private address") without naming Lyngbak.
-version: 1.5.1
+version: 1.5.2
 ---
 
 # Lyngbak API - Guide for AI Agents
@@ -63,7 +63,7 @@ This replaces asking for region, plan, deployment method, addon type, RAM and CP
 - the choice is expensive or hard to undo — a plan materially pricier than the obvious default, or anything destructive,
 - the request is ambiguous about *intent*, not merely about mechanism.
 
-**An explicit instruction always wins.** If the user says "deploy this to us-east-1 on the pro plan with a postgres addon", use those values verbatim — do not re-derive them, and do not present a plan card nobody asked for. Honour "just do it, don't explain" and "walk me through every step" equally.
+**An explicit instruction always wins.** If the user says "deploy this to us on the pro plan with a postgres addon", use those values verbatim — do not re-derive them, and do not present a plan card nobody asked for. Honour "just do it, don't explain" and "walk me through every step" equally.
 
 **Never assume consent for:** anything that costs more than the plan the user confirmed, anything destructive (deleting apps, addons, buckets, or data), and anything involving the user's credentials.
 
@@ -197,7 +197,7 @@ Before asking anything, read the repository. Most of a deployment plan is alread
 
 Derive these rather than asking. Read live values from `GET /api/v1/plans` and `GET /api/v1/regions` — never quote a price from memory.
 
-**Region.** The platform has no default region. Prefer, in order: the region of a resource the user already owns; then the region implied by where they are (North America → `us-east-1`, everywhere else → `eu-east-1`, which is the same fallback the platform uses at signup). Say which you picked and offer to change it. This does not apply to static sites, which accept `eu-east-1` only — see `references/static-sites.md`.
+**Region.** The platform has no default region. Prefer, in order: the region of a resource the user already owns; then the region implied by where they are (North America → `us`, everywhere else → `eu`, which is the same fallback the platform uses at signup). Say which you picked and offer to change it. This does not apply to static sites, which accept `eu` only — see `references/static-sites.md`.
 
 **Resource.** Reuse an existing resource with enough free RAM before creating a new one — `GET /api/v1/resources`. A new resource is a new monthly charge; reusing one is free. When you do need a new one, pick the **cheapest plan from `GET /api/v1/plans` whose `ram_size` and `disk_size` cover the app plus every addon you are about to attach**, with a little headroom — the app and its databases all draw on the same resource. Size on RAM and disk only: CPU is not part of this arithmetic (see Platform Constraints). Do not reach for a larger plan speculatively; resizing later is easy.
 
@@ -267,7 +267,7 @@ Present exactly one of these before creating anything, then ask once.
 >
 > | | | Why |
 > |---|---|---|
-> | Resource | new, `Lyngbak Hobby Tier 1` (1 core, 1 GiB) in `eu-east-1` | no existing resource in this workspace; 1 GiB fits the app plus the database |
+> | Resource | new, `Lyngbak Hobby Tier 1` (1 core, 1 GiB) in `eu` | no existing resource in this workspace; 1 GiB fits the app plus the database |
 > | App | `acme-storefront`, builder `auto`, 512 MiB / 0.5 core | `package.json` → Next.js 15 |
 > | Deploy from | GitHub `acme/storefront`, branch `main` | current repo remote |
 > | Database | PostgreSQL addon | `drizzle.config.ts` → `dialect: "postgresql"` |
@@ -291,19 +291,19 @@ The same decisions get explained at different densities depending on who is aski
 
 **Read as new to the platform when:** the request is goal-level ("put this online", "push this to Lyngbak"), the repo has no Dockerfile, CI config, or infrastructure files, the workspace is empty, or the user asks what a term means.
 
-**Read as fluent when:** the request is mechanism-level ("pro resource in us-east-1, 2 vCPU, postgres addon"), platform vocabulary is used correctly, or the account already holds several resources and projects.
+**Read as fluent when:** the request is mechanism-level ("pro resource in us, 2 vCPU, postgres addon"), platform vocabulary is used correctly, or the account already holds several resources and projects.
 
 A correction using platform vocabulary shifts the register up for the rest of the session. A question like "what's an addon?" shifts it down.
 
 The same moment, explanatory:
 
-> Your app needs somewhere to run, so I'll create a **resource** — a small slice of compute in Lyngbak's `eu-east-1` region — and put the app on it. Drizzle is pointing at PostgreSQL, so I'll attach a **Postgres addon**: a managed database whose connection string lands in your app's environment automatically, and whose lifecycle follows the app. Your migrations will run once before each release rather than on every restart.
+> Your app needs somewhere to run, so I'll create a **resource** — a small slice of compute in Lyngbak's `eu` region — and put the app on it. Drizzle is pointing at PostgreSQL, so I'll attach a **Postgres addon**: a managed database whose connection string lands in your app's environment automatically, and whose lifecycle follows the app. Your migrations will run once before each release rather than on every restart.
 >
 > That comes to $5.00/month — the database runs inside the same resource, so it is not billed separately. Shall I go ahead?
 
 and terse:
 
-> `hobby-1c-1g` in `eu-east-1`, app `acme-storefront` (builder `auto`, 512 MiB/0.5, GitHub `acme/storefront@main`), Postgres addon, `pre_deploy_command: npx drizzle-kit migrate`, 6 vars from `.env.local`. $5/mo. Go?
+> `hobby-1c-1g` in `eu`, app `acme-storefront` (builder `auto`, 512 MiB/0.5, GitHub `acme/storefront@main`), Postgres addon, `pre_deploy_command: npx drizzle-kit migrate`, 6 vars from `.env.local`. $5/mo. Go?
 
 **Register changes how much is explained. It never changes how much is done without asking.** Both versions above make the same decisions and both stop at the same single confirmation. Inverting that — acting more freely for users who seem inexperienced — would give the least oversight to the people least able to catch a mistake.
 

@@ -26,9 +26,9 @@ Three things differ from applications and will bite you if you assume otherwise:
   A taken name is a `422`, not a silent rename. Pick something specific.
 - **The content source is fixed at creation.** It decides what gets provisioned, so it
   cannot be changed later. To switch sources, create another site.
-- **`region` accepts `eu-east-1` only.** It is where the content is stored; serving is
+- **`region` accepts `eu` (or its long form `eu-east-1`) only.** It is where the content is stored; serving is
   region-less, so a site is equally fast everywhere regardless. Omit it and you get
-  `eu-east-1`. Sending anything else — including `us-east-1`, which is a valid region
+  Europe. Sending anything else — including `us`, which is a valid region
   for every other resource — is rejected with `400`, so do not carry the region you
   picked for the user's apps over to their static site.
 
