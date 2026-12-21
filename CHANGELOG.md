@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.3 — 2026-12-21
+
+PostgreSQL comes in listed RAM sizes, now up to 96 GiB.
+
+- **`ram_size` for PostgreSQL takes 128, 256, 512, 1024, 2048, 4096, 8192 or 16384 MiB,** and on a pro resource also 32768, 65536 or 98304
+- **Another size answers `422`** and lists the ones the resource takes, on create, resize and read replicas. A database already at another size keeps it
+
 ## 1.5.2 — 2026-12-17
 
 Regions have a short code.
