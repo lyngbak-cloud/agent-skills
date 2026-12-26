@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.5 — 2026-12-26
+
+Sixteen more operations have their own MCP tools, and the ChatGPT and Codex address carries only named tools.
+
+- **Cron jobs and backups:** `list_cronjobs`, `list_cronjob_runs`, `list_cronjob_sizes`, `create_cronjob`, `update_cronjob`, `pause_cronjob`, `resume_cronjob`, `delete_cronjob`, `get_service_backups` and `get_addon_backups`
+- **An app's settings and history:** `update_health_checks`, `update_deployment_settings`, `verify_domain`, `get_app_activity`, `get_service` and `list_limits`
+- **`https://mcp.lyngbak.com/chatgpt` no longer has `search_operations`, `describe_operation`, `call_read_operation` and `call_operation`.** What has no named tool there (VPCs, buckets, stacks, restoring a backup, deleting an app) is done in the dashboard, with the CLI or the REST API, or over `https://mcp.lyngbak.com`, which keeps all four
+- **`idempotency_key` also works on** `create_cronjob`, `pause_cronjob`, `resume_cronjob` and `verify_domain`
+
 ## 1.5.4 — 2026-12-26
 
 One compose repository can run at several sizes, and the compose overrides have Lyngbak names.
