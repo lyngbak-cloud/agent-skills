@@ -15,7 +15,8 @@ will not be wired together.
 - [Endpoints](#endpoints)
 - [Creating one](#create-stack-post-apiv1stacks)
 - [From the Lyngbak catalogue](#11a-deploy-a-known-app-from-the-lyngbak-catalogue-deployablesh)
-- [From a plain compose file](#11b-repos-with-a-compose-file-but-no-composemigetyaml)
+- [From a plain compose file](#11b-repos-with-a-compose-file-but-no-composelyngbakyaml)
+- [One repository at several sizes](#11c-one-repository-at-several-sizes)
 
 ## Stacks (Docker Compose)
 
@@ -38,7 +39,7 @@ Stacks reuse `apps:*` permissions (read = `apps:view`, create/delete = `apps:man
 - `POST /api/v1/stacks/analyze` - Detect compose services and required env vars from a repo (creates nothing; call before creating)
 - `POST /api/v1/stacks` - Create a stack (analyzes the repo server-side, then provisions the apps/services)
 - `GET /api/v1/stacks/{uuid}` - Get stack details (computed `state`, `services`, `latest_deployment`, `deployment_config`). `deployment_config` holds `type` (`github` for a stack with a credential, `public_git` without), `repository` (owner/repo slug for `github`, `null` for `public_git`), `repository_url`, `branch`, `auto_deploy_enabled` (`null` for `public_git`) and `credential_id`, the UUID of the stored Git credential, `null` when none is set; `credential_id` and `repository_url` are the fields `POST /stacks` took. `repository_url` is normalized by the platform, so it can differ in form from the text you sent (a `.git` suffix, the host spelling)
-- `PUT /api/v1/stacks/{uuid}` - Update a stack (`label`, `compose_path`). `project_id` moves the stack, and every application and service it runs, to another project (requires `apps:manage`)
+- `PUT /api/v1/stacks/{uuid}` - Update a stack (`label`, `compose_path`, `env_var_overrides`). `env_var_overrides` changes the values of compose variables, applied on the next deploy, and requires `apps:operate` or `apps:manage`; see [One repository at several sizes](#11c-one-repository-at-several-sizes). `project_id` moves the stack, and every application and service it runs, to another project (requires `apps:manage`)
 - `DELETE /api/v1/stacks/{uuid}` - Delete a stack (cascades to its apps and services)
 - `POST /api/v1/stacks/{uuid}/deploy` - Trigger a redeploy (optional: `commit_sha`)
 - `PUT /api/v1/stacks/{uuid}/deployment` - Update the GitHub deployment config (`branch`, `auto_deploy_enabled`, `repository`)
@@ -72,7 +73,8 @@ A stack deploys a multi-service app from a `docker-compose.yml` in a Git reposit
 chosen freely — for example a Supabase `ANON_KEY` is a JWT signed with that stack's `JWT_SECRET`. The
 platform always computes those from their source, so a value you send for one in `env_var_overrides`
 is ignored. Supply the source variable (or let `auto_populate_required_vars` generate it) and the
-dependent values are derived to match.
+dependent values are derived to match. Changing the source later with `PUT /api/v1/stacks/{uuid}`
+derives them again on the next deploy.
 
 **Variables on redeploy:** `POST /api/v1/stacks/{uuid}/deploy` keeps every value saved for the stack.
 A required variable added to the compose file since the last deploy is generated only when the compose
@@ -81,6 +83,7 @@ source. A new required variable with no such rule is left unset; the redeploy do
 
 **Error responses to handle:**
 - `422 { "error": "Missing required environment variables: web.SECRET, ..." }` - a required var was neither supplied nor auto-populated; go back to step 2.
+- `422 { "error": "RAM has different values for web and worker. ..." }` - one compose variable was given two values; send one.
 - `422 { "error": "Not enough capacity on the resource: ..." }` - the manifest needs more RAM/disk than the resource has; pick a larger `resource_id`. On Usage Billing, each service is measured on its own instead, and the error names the one bigger than a workload on Usage Billing may be.
 - `422 { "error": "...", "checkout_url": "..." }` - Usage Billing on a workspace with no subscription for the monthly minimum; a person completes the checkout, then repeat the request.
 
@@ -120,7 +123,7 @@ GET /api/v1/stacks/{stack-uuid}/deployments
 
 Lyngbak curates ready-to-run, platform-tuned Compose stacks — WordPress, Ghost, n8n, Kafka,
 Supabase, Metabase, and many more — in the public **deployable.sh** catalogue (repo
-`deployable-sh/stacks`). Each stack directory ships a `compose.miget.yaml` carrying the
+`deployable-sh/stacks`). Each stack directory ships a `compose.lyngbak.yaml` or `compose.miget.yaml` carrying the
 platform overrides a raw compose file lacks (port 5000 ingress, `private: true` defaults,
 RAM sizing, managed-service wiring), so these deploy correctly out of the box.
 
@@ -149,61 +152,66 @@ POST /api/v1/stacks/analyze
 **If the app is not in the catalogue**, don't grab a random compose file off the web — ask the
 user for a repository (public Git or GitHub) instead.
 
-## 11b. Repos with a compose file but no `compose.miget.yaml`
+## 11b. Repos with a compose file but no `compose.lyngbak.yaml`
 
 When deploying a user's **own** repository whose base `docker-compose.yml` has no
-`compose.miget.yaml` beside it, the stack still deploys, but without Lyngbak's per-service tuning —
-services fall back to default sizing and exposure. **Offer to create a `compose.miget.yaml`
+`compose.lyngbak.yaml` beside it, the stack still deploys, but without Lyngbak's per-service tuning —
+services fall back to default sizing and exposure. **Offer to create a `compose.lyngbak.yaml`
 overlay** (a sibling of the compose file) and, once the user confirms, generate it and add it to
 their repo. Lyngbak merges it onto the base compose at detect/deploy time; it carries only
-`x-miget` overrides:
+`x-lyngbak` overrides.
+
+`x-miget` and `compose.miget.yaml` are the older names and are still accepted, so leave a file that
+uses them as it is, and write new ones with the names below. With both keys on one service or volume
+the two are merged and `x-lyngbak` wins; with both files in one directory only the Lyngbak one is read.
+Analyze returns a warning in either case.
 
 ```yaml
-# compose.miget.yaml — Lyngbak overlay, merged onto your docker-compose at deploy time
+# compose.lyngbak.yaml — Lyngbak overlay, merged onto your docker-compose at deploy time
 services:
   web:                 # the public HTTP entry — must listen on port 5000 (Lyngbak's only ingress port)
-    x-miget:
+    x-lyngbak:
       ram: "1024"      # memory: plain MB, or a unit like "1Gi"
   api:
-    x-miget:
+    x-lyngbak:
       size: hobby-1c-2g  # a size code instead of cpu/ram; wins over both
   worker:
-    x-miget:
+    x-lyngbak:
       ram: "512"
       private: true    # internal only, not publicly exposed
       vpc: default       # join this workspace VPC (its "default" subnet), or { name: default, subnet: backend }
       project_variables: true  # inherit the project's environment variables (paid plans)
   db:                  # a database/cache -> provision as a managed add-on, not a raw container
-    x-miget:
+    x-lyngbak:
       managed: postgres  # supported: postgres, valkey
       cpu: "500m"
       ram: "1Gi"
       storage: "5Gi"
   cache:
-    x-miget:
+    x-lyngbak:
       managed: valkey
       ram: "256Mi"
 volumes:
   webdata:
-    x-miget: { size: "5000", type: RWO }   # disk: MB or a unit; RWO (default) or RWX (shared)
+    x-lyngbak: { size: "5000", type: RWO }   # disk: MB or a unit; RWO (default) or RWX (shared)
 ```
 
 Rules when generating it:
-- Give every service an `x-miget.ram` (plain MB or a unit like `1Gi`); add `cpu` (e.g. `500m`) when known.
-  Or name a size instead, `x-miget.size: <code>`, from `GET /api/v1/workspace/pay_per_use/sizes`
+- Give every service an `x-lyngbak.ram` (plain MB or a unit like `1Gi`); add `cpu` (e.g. `500m`) when known.
+  Or name a size instead, `x-lyngbak.size: <code>`, from `GET /api/v1/workspace/pay_per_use/sizes`
   (`hobby-…` on shared CPU, `pro-…` on dedicated): it sets both and wins over them. A code of the
   other CPU class than the stack's resource or Usage Billing tier is refused. On a named volume,
-  `x-miget.size` stays the disk size in MB.
-- On Usage Billing, prefer `x-miget.size`. A service that gives `cpu`/`ram` instead, managed
+  `x-lyngbak.size` stays the disk size in MB.
+- On Usage Billing, prefer `x-lyngbak.size`. A service that gives `cpu`/`ram` instead, managed
   services included, runs and is billed at the smallest size of its tier that holds that RAM, then
   that CPU (with no `cpu`, the smallest that holds the RAM): `ram: "1500"` becomes `hobby-1c-2g`,
   `ram: "256Mi"` becomes `hobby-0.25c-512m`. When no size holds a service, the stack is refused with
   a message naming it, followed by the tier's size codes.
 - Exactly one service is the public HTTP entry and must listen on **port 5000**; mark every other
-  service `x-miget: { private: true }`.
-- For databases/caches, use `x-miget.managed: <postgres|valkey>` (with `storage`) so Lyngbak runs them
+  service `x-lyngbak: { private: true }`.
+- For databases/caches, use `x-lyngbak.managed: <postgres|valkey>` (with `storage`) so Lyngbak runs them
   as managed add-ons and injects their connection variables — don't run them as raw containers.
-- Give every named volume an `x-miget: { size: "<MB or unit>", type: RWO }` (`RWX` only when the
+- Give every named volume an `x-lyngbak: { size: "<MB or unit>", type: RWO }` (`RWX` only when the
   volume is shared across replicas).
 - A named volume mounted by more than one app or standalone service becomes one shared storage
   service of that size, billed once, and each of them mounts it at its own path and sees the same
@@ -217,17 +225,52 @@ Rules when generating it:
 - When no service mounts a shared volume any more, it is dropped from the stack's items and its
   storage service is kept as an orphaned service with its data. It still counts against the
   resource's disk until it is deleted.
-- `x-miget.vpc` names a VPC of the workspace in the resource's region, by name, or as
+- `x-lyngbak.vpc` names a VPC of the workspace in the resource's region, by name, or as
   `{ name, subnet }` for a subnet other than `default`. The service is created on it, and a
   redeploy attaches it when the key is added and detaches it when the key is removed; moving an
   attached service to another subnet is not applied (remove the key, deploy, then add the new one). A VPC name that does not exist
   fails that service's creation.
-- `x-miget.project_variables: true` makes the service inherit the project's environment
+- `x-lyngbak.project_variables: true` makes the service inherit the project's environment
   variables (the same switch as `PUT /api/v1/apps/{uuid}/vars/project_variables_enabled`);
   removing it or setting `false` turns inheritance off on the next deploy. Keep values that
   differ per service out of the project, since an app variable with the same key wins.
 
 Re-run `POST /api/v1/stacks/analyze` after adding the file to confirm the detected services and
 sizing. Full field reference: the "Docker Compose Stacks" page in the Lyngbak docs.
+
+## 11c. One Repository at Several Sizes
+
+Values under `x-lyngbak`, and `deploy.replicas`, take compose variables, so staging and production can
+deploy from one branch at different sizes:
+
+```yaml
+services:
+  cache:
+    x-lyngbak:
+      ram: "${CACHE_RAM:-512}"
+    deploy:
+      replicas: ${CACHE_REPLICAS:-1}
+```
+
+- Without a value the default applies, here 512 MB and one replica.
+- Give a stack its own values with `env_var_overrides` on `POST /api/v1/stacks`, under the service that
+  uses them: `{ "cache": { "CACHE_RAM": "1024" } }`.
+- A variable that sets a size has one value for the whole stack. Send it under any one service that
+  uses it. Send any other variable under every service in its `used_by`, from analyze.
+- Two different values for one variable answer `422` with a message naming the services.
+- Values are read as text, so `false` and `0` are values. Only `""` and `null` mean no value.
+- The same value applies in `environment`: `ES_JAVA_OPTS: "-Xmx${CACHE_RAM:-512}m"` follows the size.
+- In analyze, `settings` on an entry of `variables` lists what it fills, e.g. `["x-lyngbak.ram"]`.
+- On Usage Billing, through an MCP connection or an API token with a spend limit, a `PUT` that makes
+  the stack larger answers `402` over the limit and saves nothing.
+- Change them later with `PUT /api/v1/stacks/{uuid}` and the same `env_var_overrides`, then
+  `POST /api/v1/stacks/{uuid}/deploy`. The deploy resizes the service. A new value replaces the old one
+  for every service of the stack that uses the variable; an empty value removes it, so the default
+  applies again.
+- A value set on the stack wins over the `.env` file in the repository, which wins over the default.
+- `${CACHE_RAM}` and `${CACHE_RAM:?message}` have no default. Analyze lists such a variable in
+  `variables` with `required: true`, `auto_populate_required_vars` never fills it, and creating or
+  deploying without a value is refused with a message naming it.
+- Changing `storage` of a managed service this way does not resize a database that already runs.
 
 ---

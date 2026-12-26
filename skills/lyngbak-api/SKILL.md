@@ -1,7 +1,7 @@
 ---
 name: lyngbak-api
 description: Deploy and manage apps, databases, buckets, private networks and services on Lyngbak (formerly Miget), the agentic infrastructure cloud. Covers authentication, resource provisioning, deployments, add-ons, domains, environment variables, VPCs and VPN, and every API endpoint, through the Lyngbak MCP server, the lyngbak CLI or the REST API. Use this skill whenever the user mentions Lyngbak or Miget, deploying an app to Lyngbak, a miget/resource, or asks to ship, host, scale or debug an application on Lyngbak — including when they only describe the goal ("get this Rails app online", "give my database a private address") without naming Lyngbak.
-version: 1.5.3
+version: 1.5.4
 ---
 
 # Lyngbak API - Guide for AI Agents
@@ -178,7 +178,7 @@ Before asking anything, read the repository. Most of a deployment plan is alread
 | `.env.example`, `.env.local`, `.env.sample` | The variable **names** the app expects |
 | `Dockerfile` | `builder: "dockerfile"`; read its `EXPOSE` and `CMD` |
 | **`docker-compose.yml` / `compose.yaml`** | **This is a Stack, not an App** — use the stacks endpoints instead |
-| `compose.miget.yaml` | A stack whose platform overrides are already tuned — prefer it over a plain compose file |
+| `compose.lyngbak.yaml` (or the older `compose.miget.yaml`) | A stack whose platform overrides are already tuned — prefer it over a plain compose file |
 | Code listening on `:3000`, `:8000`, `:8080` | Must serve on **5000** — see Platform Constraints |
 | A nested app directory, or `workspaces` in `package.json` | Monorepo → set `project_path` |
 | `.github/workflows/`, `Procfile`, `render.yaml`, `fly.toml`, `app.json` | Prior deployment intent — read it for build/start commands and env vars |

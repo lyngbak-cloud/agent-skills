@@ -491,14 +491,14 @@ Typical values: `npx drizzle-kit migrate` (Drizzle), `alembic upgrade head` (Ale
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `image_url` | string | Yes | - | Container image reference **without scheme and without tag** (e.g., `docker.io/library/nginx`) |
-| `tag` | string | No | `"latest"` | Container image tag (separate field — do not append it to `image_url`) |
+| `tag` | string | No | `"latest"` | Container image tag (separate field — do not append it to `image_url`). Letters, digits, `_`, `.` and `-`, up to 128 characters, not starting with `.` or `-` |
 | `credential_id` | string | No | - | UUID of container registry credentials (for private registries) |
 | `command` | array of strings | No | - | Override the image's `ENTRYPOINT` (Kubernetes `container.command`). Leave unset to use the image default. |
 | `args` | array of strings | No | - | Override the image's `CMD` (Kubernetes `container.args`). Leave unset to use the image default. Use this when an image's ENTRYPOINT is set but no CMD is supplied (e.g. Keycloak prints help on bare run; pass `["start"]` to start the server). |
 
 **Validate the image reference before you send it.** The platform enforces the format below and rejects a malformed reference at creation — check it yourself first:
 - Provide `image_url` **without a scheme and without a tag**. Format: `[registry-host[:port]/]namespace/name`, with at least one `/`. Examples: `docker.io/library/nginx`, `ghcr.io/org/app`, `registry.example.com:5000/team/app`.
-- **Rejected:** a bare name with no namespace (`nginx` → use `library/nginx`), anything containing `://`, and an image with the tag embedded.
+- **Rejected:** a bare name with no namespace (`nginx` → use `library/nginx`), anything containing `://`, an image with the tag embedded, and a `tag` with any other character, such as a space or a URL.
 - **Split off the tag.** If the user gives `ghcr.io/org/app:1.2`, send `image_url: "ghcr.io/org/app"` and `tag: "1.2"`. If no tag is given, it defaults to `latest`.
 - **Private images** require a matching `credential_id` (a container registry credential — see Container Registry Credentials). Public images (e.g. Docker Hub official images) need none.
 
