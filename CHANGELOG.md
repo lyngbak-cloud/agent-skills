@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.4 — 2026-12-26
+
+One compose repository can run at several sizes, and the compose overrides have Lyngbak names.
+
+- **Values under `x-lyngbak`, and `deploy.replicas`, take compose variables** such as `${CACHE_RAM:-512}`, so staging and production can deploy one branch at different sizes. The new section "One Repository at Several Sizes" in `references/stacks.md` has the rules
+- **`PUT /api/v1/stacks/{uuid}` takes `env_var_overrides`,** applied on the next deploy; an empty value brings the default back. It requires `apps:operate` or `apps:manage`. On Usage Billing with a spend limit, a change that makes the stack larger than the limit allows answers `402` and saves nothing
+- **A variable that sets a size has one value for the whole stack:** two different values answer `422` with a message naming the services. `POST /api/v1/stacks/analyze` lists what a variable fills in `settings`
+- **`x-lyngbak` and `compose.lyngbak.yaml` are the names to write now.** `x-miget` and `compose.miget.yaml` are still accepted, so a file that uses them can stay as it is
+- **The `tag` of a container image is checked:** letters, digits, `_`, `.` and `-`, up to 128 characters, not starting with `.` or `-`
+
 ## 1.5.3 — 2026-12-21
 
 PostgreSQL comes in listed RAM sizes, now up to 96 GiB.
