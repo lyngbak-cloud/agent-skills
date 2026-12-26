@@ -1,7 +1,7 @@
 ---
 name: lyngbak-api
 description: Deploy and manage apps, databases, buckets, private networks and services on Lyngbak (formerly Miget), the agentic infrastructure cloud. Covers authentication, resource provisioning, deployments, add-ons, domains, environment variables, VPCs and VPN, and every API endpoint, through the Lyngbak MCP server, the lyngbak CLI or the REST API. Use this skill whenever the user mentions Lyngbak or Miget, deploying an app to Lyngbak, a miget/resource, or asks to ship, host, scale or debug an application on Lyngbak — including when they only describe the goal ("get this Rails app online", "give my database a private address") without naming Lyngbak.
-version: 1.5.4
+version: 1.5.5
 ---
 
 # Lyngbak API - Guide for AI Agents
@@ -398,18 +398,23 @@ configuration:
 codex mcp add lyngbak --url https://mcp.lyngbak.com/chatgpt
 ```
 
-It is the same server, with the same sign-in, consent screen, permissions and
-tools, except that it carries no prices, no payment links and no payment
-tools:
+It is the same server, with the same sign-in, consent screen and permissions,
+except that it carries no prices, no payment links, no payment tools and no
+tools that run an operation by its path:
 
 - there is no `list_plans`, `list_usage_sizes`, `list_orders`, `get_order`,
   `create_resource`, `update_resource`, `get_budget`, `list_approvals`,
   `get_approval` or `search_docs` tool, so a resource is bought in the
   dashboard;
+- there is no `search_operations`, `describe_operation`, `call_read_operation`
+  or `call_operation` tool, so what has no named tool (VPCs, buckets, stacks,
+  restoring a backup, deleting an app) is done in the dashboard, with the CLI or the
+  REST API, or over `https://mcp.lyngbak.com`;
 - tool descriptions leave out what concerns prices, costs or checkout, and the
   `size` argument names its size codes instead of the size list;
 - results leave out price fields such as `unit_price`, `price`, `amount` and
-  any field ending in `_in_cents`;
+  any field ending in `_in_cents`, and `list_limits` leaves out
+  `charge_threshold`;
 - a call that runs into a payment step (a `402`, or an error carrying a
   `checkout_url`) answers only that the step has to be finished in the Lyngbak
   dashboard.
@@ -462,15 +467,17 @@ workspace).
 **Retrying a write safely.** Every tool backed by a non-`GET` API operation
 takes an optional `idempotency_key` argument, which becomes the REST API's own
 `Idempotency-Key` header (see "A retried POST can carry an Idempotency-Key"
-above). It only has an effect on the eight tools backed by a `POST` operation —
+above). It only has an effect on the tools backed by a `POST` operation —
 `create_app`, `deploy_app`, `deploy_app_source`, `create_env_var`,
-`add_domain`, `create_addon`, `rollback_deployment` and `create_resource` —
+`add_domain`, `create_addon`, `rollback_deployment`, `create_resource`,
+`create_cronjob`, `pause_cronjob`, `resume_cronjob` and `verify_domain` —
 where repeating the same call
 with the same key replays the first answer instead of running again (a `402`
 over a spend budget is the one answer this never replays — see "A purchase
 can be refused for budget" above); it is accepted but has no effect on the
-five tools backed by `PUT`/`PATCH` (`update_app`, `update_scaling`,
-`update_env_var`, `set_app_state`, `update_resource`). Pass a value you
+tools backed by `PUT`/`PATCH` (`update_app`, `update_scaling`,
+`update_env_var`, `set_app_state`, `update_resource`, `update_cronjob`,
+`update_health_checks`, `update_deployment_settings`). Pass a value you
 generate whenever a call might time out and get retried.
 
 **Buying through MCP: quote, show it, then buy.** `create_resource` and
@@ -506,11 +513,25 @@ connection URLs and access keys come back masked; `include_values` on
 a connection holding the area's manage permission. Ask for them only when the
 person needs the value.
 
+**Cron jobs and backups.** `list_cronjobs`, `list_cronjob_runs` and
+`list_cronjob_sizes` read an app's cron jobs, and `create_cronjob`,
+`update_cronjob`, `pause_cronjob`, `resume_cronjob` and `delete_cronjob` change
+them. An update cannot change the schedule: delete the cron job and create it
+again. `get_service_backups` and `get_addon_backups` read a PostgreSQL
+database's backups.
+
+**An app's settings and history.** `update_health_checks` changes its probes,
+`update_deployment_settings` where it is deployed from (`PUT
+/api/v1/apps/{uuid}/deployment`), and `verify_domain` checks a domain's DNS
+record again. `get_app_activity` reads who changed what, `get_service` one
+service, and `list_limits` the workspace's limits and how much of each is used.
+
 **Everything else: search, describe, run.** The named tools cover apps, their
-deployments, variables, domains and add-ons, and buying a resource. Every
-other operation (VPCs and VPN, buckets, stacks, cron jobs, static sites,
-projects, services, ports, secret files, backups, deleting) is reached in
-three steps: `search_operations` with a few words (`vpn`, `delete bucket`)
+deployments, variables, domains, add-ons and cron jobs, reading backups, and
+buying a resource. Every
+other operation (VPCs and VPN, buckets, stacks, static sites, projects,
+services, ports, secret files, restoring a backup, deleting) is reached, except
+on the ChatGPT address, in three steps: `search_operations` with a few words (`vpn`, `delete bucket`)
 lists matching operations by method and path, such as
 `DELETE /api/v1/buckets/{uuid}`; `describe_operation` gives one operation's
 parameters and the tool that runs it; `call_read_operation` runs a `GET` and
