@@ -194,7 +194,7 @@ An addon is attached to a specific application and its lifecycle is managed alon
     *   `type` (string): The type of addon. Must be one of `postgres`, `mysql`, `valkey`, `storage`.
     *   `label` (string): A human-readable display name for the addon.
 *   **Optional:**
-    *   `ram_size` (float): RAM allocation in MiB (e.g., 64, 128, 256).
+    *   `ram_size` (float): RAM allocation in MiB (e.g., 64, 128, 256). PostgreSQL takes 128, 256, 512, 1024, 2048, 4096, 8192 or 16384, and on a pro resource also 32768, 65536 or 98304; another size is refused with a `422` that lists the ones the resource takes. A database already at another size keeps it.
     *   `disk_size` (float): Disk storage in GiB (e.g., 1, 5, 10).
     *   `cpu_size` (float): CPU allocation in cores (e.g., 0.1, 0.25, 0.5). A ceiling, not a reservation — and ignored on dev plans, where it is pinned to `0.1`.
     *   `size` (string): On an app on Usage Billing or in the workspace pool, a size code from `GET /api/v1/workspace/pay_per_use/sizes` instead of `ram_size` and `cpu_size`, which are refused with a `422` for its add-ons — on create and on `PUT /api/v1/apps/{uuid}/addons/{id}`. A `postgres`, `mysql` or `valkey` add-on that names none takes the smallest listed size with at least half a core.
@@ -294,7 +294,7 @@ A service is a standalone resource (e.g., database, shared storage) that can be 
 *   **Optional:**
     *   `resource_id` (string): UUID of the compute resource to provision the service on (or the legacy alias `miget_id`, deprecated). One of `resource_id`, `miget_id` or `billing` is required. A resource still being set up is accepted: the service is created at once and starts once the resource is up, or fails if the resource fails to set up. A PostgreSQL `external_replica` is the exception, refused with `422` "The resource is still being set up. Try again in a few minutes."
     *   `billing` (string): `"pay_per_use"` runs the service on Usage Billing: without a resource, paying for what it reserves while it runs (see `references/workspace.md`); `resource_id` is then ignored. With it, `region_code` (defaults to a region the workspace already runs in, or to the first active region in a workspace with nothing placed yet), `size` (a size code from `GET /api/v1/workspace/pay_per_use/sizes`) and `tier` (`"hobby"` shared CPU or `"pro"` dedicated; implied by `size`; permanent; ignored for `shared_storage`, which uses no CPU). The first workload on Usage Billing in a region is refused with `422` "Usage Billing is still being set up in this region. Try again in a minute." while its space comes up — retry after a minute. A workspace with no subscription for the monthly minimum gets `422` with `errors` and a `checkout_url` to complete first. On an enterprise contract, `"workspace_pool"` runs the service in the workspace pool instead, with the same `region_code`, `size` and `tier`; its size counts against the contract's capacity, and one the pool cannot hold is refused with `422`. `"resource"` (the default) runs it on `resource_id`. The response carries `billing` (see `references/workspace.md`).
-    *   `ram_size` (float): RAM allocation in MiB. On a resource only.
+    *   `ram_size` (float): RAM allocation in MiB. On a resource only. PostgreSQL takes 128, 256, 512, 1024, 2048, 4096, 8192 or 16384, and on a pro resource also 32768, 65536 or 98304; another size is refused with a `422` that lists the ones the resource takes. A database already at another size keeps it.
     *   `disk_size` (float): Disk storage in GiB.
     *   `cpu_size` (float): CPU allocation in cores. On a resource only.
     *   `size` (string): With `billing` `"pay_per_use"` or `"workspace_pool"`, a size code from `GET /api/v1/workspace/pay_per_use/sizes`, e.g. `hobby-1c-2g` — the CPU and RAM each database instance reserves. A PostgreSQL, MySQL or Valkey service that names none takes the smallest listed size with at least half a core. `cpu_size` and `ram_size` are refused with a `422` for such a service, here and on `PUT /api/v1/services/{id}`, which resizes it by `size`. `size: "free"` with `billing: "pay_per_use"` takes the account's free PostgreSQL or Valkey service where the sizes endpoint lists it for that `workload` (see "Free compute" in `references/workspace.md`); MySQL has no free size and is refused with `422`.
@@ -500,7 +500,7 @@ on the response to the create call.
 
 **Optional fields:**
 - `cpu_size` (float) - CPU allocation for the replica (defaults to primary's value). On a resource only
-- `ram_size` (integer) - RAM allocation in megabytes (defaults to primary's value). On a resource only
+- `ram_size` (integer) - RAM allocation in megabytes (defaults to primary's value). On a resource only. PostgreSQL takes 128, 256, 512, 1024, 2048, 4096, 8192 or 16384, and on a pro resource also 32768, 65536 or 98304; another size is refused with a `422` that lists the ones the resource takes, unless it is the primary's size
 - `size` (string) - For a database on Usage Billing or in the workspace pool, a size code from `GET /api/v1/workspace/pay_per_use/sizes` (defaults to the primary's size); `cpu_size` and `ram_size` are refused there
 
 **Constraints:**
@@ -550,7 +550,7 @@ on the response to the create call.
 
 **Optional fields:**
 - `cpu_size` (float) - CPU allocation for the replica (defaults to primary's value). On a resource only
-- `ram_size` (integer) - RAM allocation in megabytes (defaults to primary's value). On a resource only
+- `ram_size` (integer) - RAM allocation in megabytes (defaults to primary's value). On a resource only. PostgreSQL takes 128, 256, 512, 1024, 2048, 4096, 8192 or 16384, and on a pro resource also 32768, 65536 or 98304; another size is refused with a `422` that lists the ones the resource takes, unless it is the primary's size
 - `size` (string) - For a database on Usage Billing or in the workspace pool, a size code from `GET /api/v1/workspace/pay_per_use/sizes` (defaults to the primary's size); `cpu_size` and `ram_size` are refused there
 
 **Constraints:**
