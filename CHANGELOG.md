@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.6 — 2026-12-27
+
+One compose stack can run on several resources of a workspace.
+
+- **An app's codename is unique on its resource,** not in the whole workspace, so staging and production can deploy the same compose file to two resources, each in its own project. Each copy resolves its own short hostnames
+- **Everything on Usage Billing shares one set of names**
+- **A clash answers `422`** and names the resource or the project. `references/stacks.md` has the rules
+
 ## 1.5.5 — 2026-12-26
 
 Sixteen more operations have their own MCP tools, and the ChatGPT and Codex address carries only named tools.
