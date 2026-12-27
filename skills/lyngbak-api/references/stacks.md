@@ -211,6 +211,11 @@ Rules when generating it:
   service `x-lyngbak: { private: true }`.
 - For databases/caches, use `x-lyngbak.managed: <postgres|valkey>` (with `storage`) so Lyngbak runs them
   as managed add-ons and injects their connection variables — don't run them as raw containers.
+- Service names must be unique on the resource and service labels within the project. The same compose
+  file can be deployed to several resources of one workspace, each stack in a project of its own (for
+  example staging and production), and each copy resolves its own short hostnames. Everything on Usage
+  Billing shares one set of names. A clash is a **422** that names the resource or the project; a
+  top-level `name:` prefixes the stack's service names.
 - Give every named volume an `x-lyngbak: { size: "<MB or unit>", type: RWO }` (`RWX` only when the
   volume is shared across replicas).
 - A named volume mounted by more than one app or standalone service becomes one shared storage
