@@ -79,6 +79,7 @@ The CLI calls a resource a **compute**.
 | Deploying | `link`, `deploy`, `deployments` (`list`, `get`, `logs`, `redeploy`, `rollback`, `cancel`), `logs` |
 | App configuration | `vars`, `secret-files`, `domains`, `ports`, `scale`, `health-checks`, `previews` |
 | App resources | `addons`, `cronjobs` |
+| Logs | `log-receivers` (`create`, `list`, `get`, `update`, `delete`, `on`, `off`, `inherit`, `routing`, `test`, `retry`), `log-storage` (`on`, `off`, `inherit`) |
 | Workspace resources | `computes`, `services`, `buckets`, `static`, `stacks` |
 | Networking | `vpcs` |
 | Administration | `webhooks`, `credentials`, `billing` |
@@ -93,6 +94,7 @@ Use the MCP server or the REST API for these:
 - issues, which say why something stopped (`GET /api/v1/issues`),
 - deploying source without git (`POST /api/v1/apps/{uuid}/deploy/source`),
 - cloning an app,
+- deleting stored logs (`POST /api/v1/log_storage/purge`, with a personal token),
 - orders, purchase approvals and the budget that is left.
 
 ## Exit codes

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 — 2026-12-29
+
+Logs can go to the user's own OpenSearch or Elasticsearch, and Lyngbak's log storage can be turned off.
+
+- **Log receivers:** `/api/v1/log_receivers` and `/api/v1/log_routing` say where the logs of a workspace, project, app or service go. `references/observability.md` has the rules. `default_on` is `true` when left out, so create a receiver switched off first
+- **Log storage off:** the `/logs` endpoints then answer `[]` with the header `X-Log-Storage: off`
+- **They take a personal token.** Workspace tokens and MCP connections cannot use these endpoints
+- **In the CLI:** `lyngbak log-receivers` and `lyngbak log-storage`
+
 ## 1.5.6 — 2026-12-27
 
 One compose stack can run on several resources of a workspace.
