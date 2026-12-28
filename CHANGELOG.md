@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.1 — 2026-12-29
+
+The full reference for log receivers, and three rules that 1.6.0 left out.
+
+- **Log receivers:** delivery states, test results, routing cells, and following a deletion of stored logs with `GET /api/v1/log_storage/purges`. `references/observability.md` has them
+- **A static site takes build variables** through `/api/v1/apps/{uuid}/vars`. `references/static-sites.md` has the rules
+- **Variable names** are kept as you send them: which characters are allowed, and which names a build leaves out. See `references/apps.md`
+- **Add-ons, services, cron jobs and buckets take no `name`:** one you send is ignored and the server generates it
+- **With log storage off, the MCP server answers** `{"log_storage": "off", "logs": []}`
+
 ## 1.6.0 — 2026-12-29
 
 Logs can go to the user's own OpenSearch or Elasticsearch, and Lyngbak's log storage can be turned off.

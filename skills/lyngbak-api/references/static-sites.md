@@ -2,8 +2,8 @@
 
 Prebuilt HTML, CSS and JavaScript served from object storage. A static site is
 **not an application**: it has its own endpoints under `/api/v1/static`, no
-compute resource, no replicas, no ports and no environment variables, and it
-costs nothing to run.
+compute resource, no replicas, no ports and no runtime environment variables,
+and it costs nothing to run.
 
 Read this before reaching for `/api/v1/apps` with something that is only files.
 Three things differ from applications in ways that bite silently — the name takes
@@ -13,9 +13,9 @@ carry no commit.
 ## Static Sites
 
 A **static site** hosts prebuilt HTML, CSS and JavaScript from object storage. It is
-**not an application** and is not reachable through `/api/v1/apps` — it has its own
-endpoints under `/api/v1/static`. There is no compute resource, no replicas, no ports
-and no environment variables, and it costs nothing to run.
+**not an application**: it has its own endpoints under `/api/v1/static`, and only its
+build variables are reached through `/api/v1/apps/{uuid}/vars`. There is no compute resource, no replicas, no ports
+and no runtime environment variables, and it costs nothing to run.
 
 Three things differ from applications and will bite you if you assume otherwise:
 
@@ -43,7 +43,13 @@ There are four sources, in two families:
 
 The two git sources are built for you: the generator is detected automatically across
 33+ frameworks (Next.js, Hugo, Astro, Jekyll, Eleventy, SvelteKit and so on), and you
-can override `build_command`, `output_dir` or `project_path` when detection is wrong.
+can override `build_command`, `output_dir` or `project_path` when detection is wrong. Values the
+build needs, such as `VITE_API_URL`, go in `app_vars_attributes` (array of
+`{key, value}`) when you create the site. The build can put them into the pages, which
+are public, so never send a secret. A name with a dot or a dash is skipped.
+To list, set or delete them later, use `/api/v1/apps/{uuid}/vars` with the site's UUID;
+the panel has no page for this. The change shows after the next build: call the deploy
+endpoint for a GitHub site, push again for a git push site.
 
 The two upload sources take **already-built output**. Uploading a Hugo *project* as a
 zip publishes its source files, not a rendered site — build first, upload the output
