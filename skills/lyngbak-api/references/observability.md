@@ -75,6 +75,50 @@ Same host and auth as the Metrics API. Query language: **LogQL**.
 
 See https://docs.lyngbak.com/monitoring/logs#logs-via-api.
 
+## Log receivers: the user's own OpenSearch
+
+A log receiver is an OpenSearch or Elasticsearch of the user's own that Lyngbak sends logs to, next to Lyngbak's log storage or instead of it. At most 10 per workspace, no charge per GB.
+
+**Who can do it.** Everything here needs `workspace:integrations` and a **personal** token (or the CLI signed in as a person). Workspace tokens and MCP connections cannot use these endpoints: send the user to **Manage → Logs** in the dashboard, or to the CLI. Creating, changing, testing and deleting a receiver also needs access to every project.
+
+- `GET` / `POST /api/v1/log_receivers`, `GET` / `PATCH` / `DELETE /api/v1/log_receivers/{uuid}`
+- `POST /api/v1/log_receivers/{uuid}/test` and `POST /api/v1/log_receivers/{uuid}/retry`
+- `GET` / `PUT /api/v1/log_routing`
+
+**Create it switched off, then turn it on where it belongs.** `default_on` is `true` when left out, and the receiver then gets the logs of the whole workspace at once:
+
+```json
+{
+  "name": "opensearch-main",
+  "endpoint": "https://logs.example.com:9200",
+  "settings": {"index": "logs-{app}-{date}"},
+  "credentials": {"type": "basic", "username": "lyngbak-writer", "password": "..."},
+  "default_on": false
+}
+```
+
+- **Destination:** a public `https` address in `endpoint`, or an app of the same workspace with `target_app_uuid`, `target_port` and `target_scheme` instead. An app needs no public address, gets logs only from its own region, must not be attached to a VPC, and never gets its own logs.
+- **Credentials** are never returned, and a new destination needs them again. Never ask for them in chat: let the user type them in the dashboard or at the CLI's prompt, or read them from a file or an environment variable. Recommend a user that can only write to the log indices.
+- **`sources`:** `app`, `worker`, `cron` and `database`; all except `database` when left out.
+
+**Routing.** `PUT /api/v1/log_routing` takes `cells`, each `{level, uuid, column, value}`: `level` is `workspace`, `project`, `app`, `service` or `addon`, `column` is a receiver's UUID or `log_storage`, `value` is `on`, `off` or `inherit`. The closest setting wins: app or service, then project, then workspace. At most 500 cells, all or nothing.
+
+**Check that it works.** `test` answers `202` with a `sent_at`, which only means the test is on its way. Read `GET /api/v1/log_receivers/{uuid}` until `test` has that `sent_at` and its `state` is not `pending`, 20 seconds at most. `delivered` is success; `failed` has the reason per region in `error`. The receiver has to be on for something first (`422`). Wait 10 seconds between two tests (`429` with `Retry-After`).
+
+**When it does not answer,** lines wait and are tried again for up to 24 hours, also on `401` and `403`. `status` on the receiver says how it is doing, with the last error. After fixing the cause, `retry` tries at once. A line can arrive twice, and lines written while the receiver is paused are not sent later.
+
+## Turning log storage off
+
+`column: "log_storage"` with `value: "off"` stops Lyngbak from keeping new lines. **They cannot be recovered later**, so set up a receiver and see a test arrive first, and confirm with the user. Stored lines stay until their retention ends; build logs are always stored.
+
+With storage off, the `/logs` endpoints answer `[]` with the header `X-Log-Storage: off`, and `log_storage` is `off` on the app or service. Do not read that empty list as an app that logs nothing: ask the user to look in their own system.
+
+`POST /api/v1/log_storage/purge` deletes lines that are already stored, for a workspace, project, app or service. It cannot be undone: only on the user's explicit request.
+
+**Free tier:** the logs of a free app, database or service are always stored and never sent, and its cells cannot be changed. After an upgrade, receivers stay off for it until someone turns them on.
+
+**Docs:** https://docs.lyngbak.com/monitoring/log-receivers
+
 ## Retention (by plan)
 
 | Plan | Metrics | Logs |
