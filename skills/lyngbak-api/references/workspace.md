@@ -148,7 +148,7 @@ On an **enterprise contract** (a workspace with an agreed CPU, RAM and storage c
 `GET /api/v1/workspace/limits` lists every limit the workspace runs into, so read
 it before an action that could cross one rather than finding out from a `422`.
 Any member may read it. Each entry has a `key`, its `value` in its `unit`
-(`replicas`, `mounts`, `databases`, `buckets`, `cents`, `minutes`, `cores` or `bytes`; `null` means there is none),
+(`replicas`, `mounts`, `databases`, `buckets`, `receivers`, `cents`, `minutes`, `cores` or `bytes`; `null` means there is none),
 `usage` (the most the workspace uses of it now, or `null`), `adjustable` and
 `increase_requested`.
 
@@ -158,6 +158,7 @@ Any member may read it. Each entry has a `key`, its `value` in its `unit`
 | `mounts_per_volume` | Applications mounting one shared storage; 10 on Team | Yes |
 | `databases_per_workspace` | PostgreSQL, MySQL and Valkey databases in the workspace, read replicas included, on an app or as a service; 40 on Team. A database the build creates from app.json is never refused | Yes |
 | `buckets_per_workspace` | Buckets in the workspace; 100 on Team | Yes |
+| `log_receivers_per_workspace` | Log receivers in the workspace, paused ones included; 10 on every paid workspace | No |
 | `charge_threshold` | Unbilled usage at which usage is charged before the renewal (see above). Not listed on an enterprise contract | Yes, while there is one |
 | `cron_minutes_per_resource` | Cron minutes a resource's plan includes each billing cycle, 1,000 at the plan's own size; `usage` is the most any resource has used this cycle. On an enterprise contract `null` (unlimited) unless Lyngbak set a limit, which you cannot request | No |
 | `hobby_process_cpu`, `hobby_process_ram`, `pro_process_cpu`, `pro_process_ram` | The largest single workload of each CPU class on Usage Billing or in the workspace pool | No — a larger one needs a resource |
@@ -364,7 +365,7 @@ exempted from billing on a plan that costs nothing, the workspace pool).
 Addressed by `key`, like app variables; the `id` in the list response is not accepted by any endpoint.
 
 - `GET /api/v1/projects/{project_id}/vars` - List project environment variables
-- `POST /api/v1/projects/{project_id}/vars` - Create project environment variable. A key the project already has is refused with `422`
+- `POST /api/v1/projects/{project_id}/vars` - Create project environment variable. A key the project already has is refused with `422`, and so is a key with anything but letters, digits, dots, dashes and underscores
 - `PUT /api/v1/projects/{project_id}/vars` - Set project environment variable (identified by `key` in body): overwrites it if it exists, creates it if not
 - `DELETE /api/v1/projects/{project_id}/vars` - Delete project environment variable
 
@@ -466,7 +467,7 @@ Lyngbak uses **role-based access control (RBAC)** within workspaces.
 - `workspace:general` - Manage general workspace settings and API tokens
 - `workspace:security` - Manage workspace security settings
 - `workspace:credentials` - Manage git and registry credentials
-- `workspace:integrations` - Manage workspace integrations and webhooks
+- `workspace:integrations` - Manage workspace integrations, webhooks, log receivers and log storage
 - `workspace:billing` - Manage the plan, billing, invoices and orders
 - `workspace:members` - Manage workspace members
 - `workspace:roles` - Manage workspace roles

@@ -78,7 +78,7 @@ An **Application** is a deployable service (web app, API, worker, etc.).
 - `GET /api/v1/apps/{uuid}/deployments` - List deployments
 - `GET /api/v1/apps/{uuid}/deployments/{id}/logs` - Get build logs, ending with a `--- Release and rollout ---` section that says whether the new image is serving or why it is not
 - `GET /api/v1/apps/{uuid}/activity` - Get paginated activity feed (deployments, config changes, audit events). Query params: `page`, `limit`. Returns an envelope `{ "activities": [{ action, description, resource, actor, timestamp, source }], "pagination": { page, limit, total } }`. `source` says where the change came from: `ui`, `api`, `cli` or `mcp`.
-- `GET /api/v1/apps/{uuid}/logs` - Get runtime logs: the 24 hours ending at `before` (default now), oldest first, up to `limit` lines (1-500, default 100). Each entry is `{ at, level, message }`; `level` (`info`/`warn`/`debug`/`error`) is guessed from the line's text, not reported by the app. Returns `[]`, not an error, when the log store cannot be reached.
+- `GET /api/v1/apps/{uuid}/logs` - Get runtime logs (`[]` with the response header `X-Log-Storage: off` when log storage is off for the app): the 24 hours ending at `before` (default now), oldest first, up to `limit` lines (1-500, default 100). Each entry is `{ at, level, message }`; `level` (`info`/`warn`/`debug`/`error`) is guessed from the line's text, not reported by the app. Returns `[]`, not an error, when the log store cannot be reached.
 - `GET /api/v1/apps/{uuid}/metrics` - Get the CPU (cores) and memory (MiB) of the web and each worker over `range` (`15m`, `1h` — the default — `6h`, `24h`, `7d`, `30d`), at most 121 points each (each one the peak within its step), with the limits the cluster enforces now and the deployments started in the range. Answers `503` when the metrics store cannot be reached; see `references/observability.md`.
 
 ### Example: `GET /api/v1/apps/{uuid}` (settings keys)
@@ -246,7 +246,7 @@ Workspace-level Git credentials (GitHub App installs / personal access tokens) u
 - `size` (string) - On Usage Billing or in the workspace pool only, instead of `ram_size` and `cpu_size` (see "Usage Billing" below)
 - `deployment_method` (string) - `"git_push"`, `"public_git"`, `"github"`, `"container_registry"`, `"parent_image"`, or `"kamal"`. Note: the enum value is `container_registry` (not `docker_registry`). `container_registry` requires a paid resource — on a free-plan resource every write is rejected with `422`: creating an app with it, switching an existing app onto it, and changing the configuration (the image tag included) of an app already deployed from a registry.
 - `deployment_config` (object) - Configuration specific to the chosen deployment method (see table below)
-- `app_vars_attributes` (array) - Environment variables to set at creation (array of `{key, value}` objects)
+- `app_vars_attributes` (array) - Environment variables to set at creation (array of `{key, value}` objects). Keys follow the rule in "Create App Environment Variable" below
 - `private_access` (boolean) - Restrict the app to private access only — no public ingress, reachable only inside the workspace network (default `false`). Also accepted on `PUT /api/v1/apps/{uuid}`.
 - `vpc_uuid` (string) - Join a VPC at creation instead of attaching afterwards, which saves the restart an attach costs. The VPC's default subnet is used. The VPC must be in the same region as `resource_id`. Refused with a `422` for `size: "free"`: free compute cannot join a private network.
 - `vpc_subnet_uuid` (string) - Join this subnet specifically, when the VPC has more than one. It implies its VPC, so `vpc_uuid` can be left out.
@@ -742,7 +742,7 @@ DELETE /api/v1/apps/{app-uuid}/vars
 ## Create App Environment Variable (`POST /api/v1/apps/{uuid}/vars`)
 
 **Required fields:**
-- `key` (string) - Variable name (use SCREAMING_SNAKE_CASE, e.g., `DATABASE_URL`)
+- `key` (string) - Variable name (use SCREAMING_SNAKE_CASE, e.g., `DATABASE_URL`, unless the software reads another form, such as `node.name`). Letters, digits, dots, dashes and underscores, not starting with a dot; anything else is refused with `422`. A key with a dot or a dash reaches the running app only: the build skips it, since it cannot be a Docker build argument
 - `value` (string) - Variable value
 
 **A key the app already has is refused with `422`.** To change a value, or to set one without first checking whether it exists, use `PUT /api/v1/apps/{uuid}/vars` with the same body.

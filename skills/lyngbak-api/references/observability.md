@@ -24,14 +24,86 @@ A stopped worker or database is not started by a retry: a worker comes back with
 
 ## An app's own runtime logs (`GET /api/v1/apps/{uuid}/logs`)
 
-`apps:view`. The 24 hours of logs ending at `before` (an ISO 8601 timestamp, default now), oldest first, up to `limit` lines (1-500, default 100). Each entry is `{ at, level, message }` — `level` is always a guess, matching the line's text against a fixed pattern (`error`/`fatal`/`panic` → `error`, `warn(ing)` → `warn`, `debug` → `debug`, anything else → `info`); this never reads a level the app's own logging reported. When the log store cannot be reached, this returns `[]` rather than an error.
+`apps:view`. The 24 hours of logs ending at `before` (an ISO 8601 timestamp, default now), oldest first, up to `limit` lines (1-500, default 100). Each entry is `{ at, level, message }` — `level` is always a guess, matching the line's text against a fixed pattern (`error`/`fatal`/`panic` → `error`, `warn(ing)` → `warn`, `debug` → `debug`, anything else → `info`); this never reads a level the app's own logging reported. When the log store cannot be reached, this returns `[]` rather than an error. When log storage is off for the app, it returns `[]` with the response header `X-Log-Storage: off`, whatever was stored before: check the header before you read `[]` as "no logs". Over the MCP server, whose results carry no headers, the answer is `{"log_storage": "off", "logs": []}`.
 
 ## An add-on's or a service's logs
 
 - `GET /api/v1/apps/{uuid}/addons/{id}/logs` — `apps:view`.
 - `GET /api/v1/services/{id}/logs` — `services:view`.
 
-The same window, parameters and entries as an app's logs: the 24 hours ending at `before`, oldest first, up to `limit` lines (1-500, default 100), each `{ at, level, message }` with `level` guessed from the text, and `[]` when the log store cannot be reached. PostgreSQL, MySQL and Valkey only: a storage volume or shared storage service answers `422`, and a cron job's runs are read through the cron job (`GET /api/v1/apps/{uuid}/cronjobs/{id}/runs`). The lines come from every instance of the database or cache (each PostgreSQL instance of a cluster, for example). A read replica is an add-on, or a service, of its own: its lines are not in the primary's, so read them through the replica's id (`replicas` on the primary names them). A database that stopped also has an issue saying why (`GET /api/v1/issues`, above), with the last lines of its log.
+The same window, parameters and entries as an app's logs: the 24 hours ending at `before`, oldest first, up to `limit` lines (1-500, default 100), each `{ at, level, message }` with `level` guessed from the text, `[]` when the log store cannot be reached, and `[]` with the response header `X-Log-Storage: off` when log storage is off for it (`{"log_storage": "off", "logs": []}` over the MCP server). PostgreSQL, MySQL and Valkey only: a storage volume or shared storage service answers `422`, and a cron job's runs are read through the cron job (`GET /api/v1/apps/{uuid}/cronjobs/{id}/runs`). The lines come from every instance of the database or cache (each PostgreSQL instance of a cluster, for example). A read replica is an add-on, or a service, of its own: its lines are not in the primary's, so read them through the replica's id (`replicas` on the primary names them). A database that stopped also has an issue saying why (`GET /api/v1/issues`, above), with the last lines of its log.
+
+## Where logs are stored and sent (`/api/v1/log_receivers`, `/api/v1/log_routing`, `/api/v1/log_storage`)
+
+A workspace can send its logs to its own OpenSearch or Elasticsearch (a log receiver), and can turn Lyngbak log storage off, for everything or per project, application, service and application database.
+
+**Who can use it.** `workspace:integrations` (admins). A workspace API token and an MCP connection can never hold it, so use a personal token, the CLI signed in as a person (`lyngbak log-receivers`, `lyngbak log-storage`), or send the user to the panel. A role or token limited to some projects sees receivers by `uuid` and `name` only, and changes only the cells of its projects and what runs in them; creating, changing, deleting, testing and retrying a receiver, and the workspace row, answer `403`. Anyone who can view an application or service reads `log_storage` (`on` or `off`) on `GET /api/v1/apps/{uuid}`, `GET /api/v1/apps` and `GET /api/v1/services/{id}`.
+
+- `GET /api/v1/log_receivers` - List log receivers, each with its delivery `state`
+- `POST /api/v1/log_receivers` - Create one (at most 10 per workspace)
+- `GET /api/v1/log_receivers/{uuid}` - Get one, with its delivery `status` and the result of its latest `test`
+- `PATCH /api/v1/log_receivers/{uuid}` - Change the fields you send and keep the rest
+- `DELETE /api/v1/log_receivers/{uuid}` - Delete it with its credentials and the lines waiting for it
+- `POST /api/v1/log_receivers/{uuid}/test` - Send a test event from each region the receiver is on in (at most 10 a minute per workspace, and one at a time per receiver)
+- `POST /api/v1/log_receivers/{uuid}/retry` - Try the lines waiting for it again now
+- `GET /api/v1/log_routing` - What is stored and sent where, one row per workspace, project, application and service
+- `PUT /api/v1/log_routing` - Change cells of that table, at most 500 in one request
+- `POST /api/v1/log_storage/purge` - Delete stored logs for good
+- `GET /api/v1/log_storage/purges` - The last 50 deletions, newest first
+- `GET /api/v1/log_storage/purges/{uuid}` - How one deletion goes
+
+**Create fields:** `name`, `settings.index` (may hold `{app}`, `{project}` and `{date}`), and either `endpoint` (public `https` URL) or `target_app_uuid` with `target_port` and `target_scheme`. The target app runs on a resource, on Usage Billing or in the workspace pool, not as a static site and not attached to a private network. It receives the credentials too, wherever it is moved later, so whoever can deploy it can read them: say so before you set one. Optional: `credentials`, `sources` (`app`, `worker`, `cron`, `http`, `lifecycle`, `platform`, `database`; all but `database` by default; `http`, `lifecycle` and `platform` are accepted, but nothing is sent for them yet), `default_on` (default `true`: it starts on for the whole workspace), `enabled`, `settings.mode` (`index` or `data_stream`), `settings.pipeline`, `settings.parse_json`, `settings.json_field`, `ca_certificate`, `tls_server_name`.
+
+```json
+{
+  "name": "search",
+  "endpoint": "https://search.example.com:9200",
+  "settings": {"index": "logs-{app}-{date}"},
+  "credentials": {"type": "basic", "username": "writer", "password": "..."},
+  "default_on": false
+}
+```
+
+**Create it switched off.** Without `"default_on": false` (`--off` in the CLI) the logs of the whole workspace leave for the new address at once. Turn it on for one application first, send a test, and turn it on for the rest once the test is `delivered`.
+
+**Never ask for the credentials in chat.** Let the user type them in the panel or at the CLI's prompt, or read them from a file or an environment variable. Recommend a user that can only write to the log indices, not an administrator.
+
+**Credentials are write-only.** `type` is `none`, `basic` (`username`, `password`), `api_key` (`api_key`) or `aws` (`access_key_id`, `secret_access_key`, `region`, `service`). Answers carry `{"type": "basic", "set": ["username", "password"]}`, never a value. `PATCH` replaces them as a whole, so send every field of the type.
+
+**A new destination needs them again.** When a `PATCH` changes the scheme, host or port of `endpoint`, `target_app_uuid`, `target_port`, `target_scheme`, `ca_certificate` or `tls_server_name`, send all the credentials in the same request. Without them it answers `422`, `details.credentials` names the missing fields and nothing changes. Ask the user for them; they cannot be read back. A new path, name, index or other setting keeps them. When you change only the credentials, send the endpoint or target too, so that they cannot end up with an address another request has just set.
+
+**Is it working.** `state` is `delivering`, `never_delivered` (nothing sent yet), `backlog` (lines wait), `refused` (some lines were refused in the last 24 hours), `failing`, `expired` (lines have waited for 24 hours and are being deleted: nothing is accepted, or lines are taken too slowly, and then `failing_since` can be `null`), `paused`, `not_sending` (no region sends to it: it is on for nothing that runs, or the change is on its way) or `unknown` (no status yet, or none for more than 135 minutes, so do not call it working). `status` has the same `state` with `failing_since`, `last_delivery_at`, `last_error` (`class`, `status`, `message`, `at`; kept after a recovery), `backlog_bytes`, `backlog_oldest_at`, `first_lines_expire_at`, `reported_at` and `last_24_hours` (`delivered`, `refused`, `expired`, `over_limit` lines), and the same for each of its `regions`; the worst region gives the state. A time or `last_error` is `null` when there is none. Lines wait 24 hours, then they are deleted.
+
+**The test is answered later.** `202` with `regions` and `sent_at` means it is on its way. Read `test` on `GET /api/v1/log_receivers/{uuid}` until its `sent_at` is that one and its `state` is no longer `pending`, at most 20 seconds: `delivered`, or `failed` with an `error` per region (`error.class` is `no_answer` when the region said nothing, and `not_sent` when it could not be asked; such a region is missing from `regions` in the `202`), or `not_tried`, which says nothing about the receiver: another test had just run, so send one again. A change saved just before is used, the region waits for it. A second test of a receiver answers `429` while the last one is not answered and for 10 seconds after its answer: wait the seconds in `Retry-After`; nothing was sent and `test` keeps the last result. `test` is `null` when none was sent, and `outdated: true` when the receiver changed since. `422` says why there is nothing to test: paused, on for nothing that can be sent, or the target application runs nowhere.
+
+**Cells.** `log_storage` is a column and so is the UUID of each receiver. `PUT /api/v1/log_routing` takes `level` (`workspace`, `project`, `app`, `service`, or `addon` for an application's database), `uuid`, `column` and `value` (`on`, `off`, or `inherit` to follow the level above; the workspace takes no `inherit`):
+
+```json
+{"cells": [
+  {"level": "project", "uuid": "...", "column": "log_storage", "value": "off"},
+  {"level": "app", "uuid": "...", "column": "<receiver uuid>", "value": "on"}
+]}
+```
+
+It is all or nothing: on `422` nothing was written, and `cells` lists each refused cell with its `error`. `GET /api/v1/log_routing` takes `project_uuid`, `receiver_uuid`, `page` and `limit`, and gives for each cell `set` (what the row holds), `result` (`on` or `off`, what it comes down to), `from` (`level`, `uuid` and `name` of the level that decided), `automatic` and `reason`. The `log_storage` cell also has `state` and `since`: `turning_off` until every machine has confirmed that it stopped storing, `not_confirmed` after 15 minutes without that, `off` with `since` once confirmed, and `null` while logs are stored. Only `off` means nothing is stored any more. A project or the workspace shows the worst state below it, and `off` with `since: null` when nothing paid runs there. Both fields are left out for a role or token limited to some projects. To write back what you read, send `set` as `value`, never `result`. Static sites and shared storage have no row and are refused.
+
+`automatic: true` marks an off that Lyngbak set because the workload was on the free tier. It stays after an upgrade (`reason: "automatic"`), so an upgraded app that is not sent anywhere needs `on` or `inherit` for that receiver. Writing `off` over it makes it the user's own setting (`automatic: false`), which a paid database of the app then follows too.
+
+**Deleting stored logs cannot be undone.** Name the scope to the user and get a clear yes before you send it. `POST /api/v1/log_storage/purge` takes `level` (`workspace`, `project`, `app` or `service`) and `uuid`, and deletes the lines stored until now there, an application's workers, databases and cron jobs included, with the log lines saved in issues and in failed release output. New lines are still stored: to stop that, turn `log_storage` off first. Build logs, the activity feed and logs in the receivers stay. It works on the free tier too.
+
+`202` means it started. The lines disappear from logs within minutes; `state` is `running` for about a day, then `done`. `failed` means no stored logs were deleted, `partial` that some may be left or may still be deleted; `problems` says why for each `resource`, and you can ask again.
+
+**`done` does not cover `left_out`.** The answer names there what stays, with the reason in `message`: Kamal roles other than web, deleted workloads whose logs cannot be found by name, deleted resources. Tell the user before you say that the logs are deleted. Most of it goes when you delete the logs of the workspace; the logs of a deleted resource stay until their retention ends. Preview environments are applications of their own. Older logs of another deleted workload with the same name on the same resource go too, because the two cannot be told apart.
+
+`409` means the same logs are already being deleted. `422` means nothing was deleted, because nothing is stored there, its resource is deleted or it is too much at once: read `error`, then go project by project or application by application.
+
+**Before turning something off, tell the user what is lost:**
+
+- With storage off, new lines are not kept and cannot be read back later. If the user wants to keep them, set up a receiver and see a test arrive first. Lines stored before stay until their retention ends, and build logs are always stored.
+- Pausing a receiver (`enabled: false`) keeps where it is turned on, but lines written during the pause are not sent later.
+- Turning off the last `on` of a receiver in a region deletes the lines still waiting for it there.
+
+A workload on the free tier is always stored and never sent, whatever is set.
 
 ## An app's CPU and memory (`GET /api/v1/apps/{uuid}/metrics`)
 
@@ -74,50 +146,6 @@ Same host and auth as the Metrics API. Query language: **LogQL**.
 - Narrow to a specific cron run by pod: `{app="my-app", pod="<last_job_name>"}`.
 
 See https://docs.lyngbak.com/monitoring/logs#logs-via-api.
-
-## Log receivers: the user's own OpenSearch
-
-A log receiver is an OpenSearch or Elasticsearch of the user's own that Lyngbak sends logs to, next to Lyngbak's log storage or instead of it. At most 10 per workspace, no charge per GB.
-
-**Who can do it.** Everything here needs `workspace:integrations` and a **personal** token (or the CLI signed in as a person). Workspace tokens and MCP connections cannot use these endpoints: send the user to **Manage → Logs** in the dashboard, or to the CLI. Creating, changing, testing and deleting a receiver also needs access to every project.
-
-- `GET` / `POST /api/v1/log_receivers`, `GET` / `PATCH` / `DELETE /api/v1/log_receivers/{uuid}`
-- `POST /api/v1/log_receivers/{uuid}/test` and `POST /api/v1/log_receivers/{uuid}/retry`
-- `GET` / `PUT /api/v1/log_routing`
-
-**Create it switched off, then turn it on where it belongs.** `default_on` is `true` when left out, and the receiver then gets the logs of the whole workspace at once:
-
-```json
-{
-  "name": "opensearch-main",
-  "endpoint": "https://logs.example.com:9200",
-  "settings": {"index": "logs-{app}-{date}"},
-  "credentials": {"type": "basic", "username": "lyngbak-writer", "password": "..."},
-  "default_on": false
-}
-```
-
-- **Destination:** a public `https` address in `endpoint`, or an app of the same workspace with `target_app_uuid`, `target_port` and `target_scheme` instead. An app needs no public address, gets logs only from its own region, must not be attached to a VPC, and never gets its own logs.
-- **Credentials** are never returned, and a new destination needs them again. Never ask for them in chat: let the user type them in the dashboard or at the CLI's prompt, or read them from a file or an environment variable. Recommend a user that can only write to the log indices.
-- **`sources`:** `app`, `worker`, `cron` and `database`; all except `database` when left out.
-
-**Routing.** `PUT /api/v1/log_routing` takes `cells`, each `{level, uuid, column, value}`: `level` is `workspace`, `project`, `app`, `service` or `addon`, `column` is a receiver's UUID or `log_storage`, `value` is `on`, `off` or `inherit`. The closest setting wins: app or service, then project, then workspace. At most 500 cells, all or nothing.
-
-**Check that it works.** `test` answers `202` with a `sent_at`, which only means the test is on its way. Read `GET /api/v1/log_receivers/{uuid}` until `test` has that `sent_at` and its `state` is not `pending`, 20 seconds at most. `delivered` is success; `failed` has the reason per region in `error`. The receiver has to be on for something first (`422`). Wait 10 seconds between two tests (`429` with `Retry-After`).
-
-**When it does not answer,** lines wait and are tried again for up to 24 hours, also on `401` and `403`. `status` on the receiver says how it is doing, with the last error. After fixing the cause, `retry` tries at once. A line can arrive twice, and lines written while the receiver is paused are not sent later.
-
-## Turning log storage off
-
-`column: "log_storage"` with `value: "off"` stops Lyngbak from keeping new lines. **They cannot be recovered later**, so set up a receiver and see a test arrive first, and confirm with the user. Stored lines stay until their retention ends; build logs are always stored.
-
-With storage off, the `/logs` endpoints answer `[]` with the header `X-Log-Storage: off`, and `log_storage` is `off` on the app or service. Do not read that empty list as an app that logs nothing: ask the user to look in their own system.
-
-`POST /api/v1/log_storage/purge` deletes lines that are already stored, for a workspace, project, app or service. It cannot be undone: only on the user's explicit request.
-
-**Free tier:** the logs of a free app, database or service are always stored and never sent, and its cells cannot be changed. After an upgrade, receivers stay off for it until someone turns them on.
-
-**Docs:** https://docs.lyngbak.com/monitoring/log-receivers
 
 ## Retention (by plan)
 
