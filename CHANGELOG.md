@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.2 — 2026-12-29
+
+Platform stops now carry their reason through the API and webhooks.
+
+- **The `platform_action` issue kind** records when the platform stopped an application. `reason` carries the sentence sent to its owner, `details` carries the platform's `reason` and `message`, and starting the application resolves the issue
+- **`app_stopped` for an unresponsive application** carries `data.reason` and `data.message`
+
 ## 1.6.1 — 2026-12-29
 
 The full reference for log receivers, and three rules that 1.6.0 left out.
