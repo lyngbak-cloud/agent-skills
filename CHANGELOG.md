@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.3 — 2026-12-30
+
+A workspace can be set to stop when its credits run out, and the skill explains that suspension.
+
+- **Suspended because credits ran out:** the workspace is read-only and its workloads on Usage Billing are stopped. `GET`, `DELETE` and `POST /api/v1/workspace/credits/transfer` keep working, and a request to create, change or deploy something answers `403` with the reason
+- **It lifts itself** once enough credits are added, or once a person turns off **Stop when credits run out** in the dashboard, under **Settings** → **Usage**. The setting is off by default and has no endpoint
+- **Cron jobs billed by the run are paused** by that stop and resume with it. `references/workspace.md` and `references/apps.md` have the rules
+
 ## 1.6.2 — 2026-12-29
 
 Platform stops now carry their reason through the API and webhooks.
