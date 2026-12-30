@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4 — 2026-12-31
+
+A failed deletion of an application is reported instead of looking like a success.
+
+- **`DELETE /api/v1/apps/{uuid}` answers `422`** with the reason in `error` when the deletion failed, and `204` only when it worked. `GET` the application to see whether it still exists before repeating the request. `references/apps.md` has the rule
+
 ## 1.6.3 — 2026-12-30
 
 A workspace can be set to stop when its credits run out, and the skill explains that suspension.
